@@ -300,7 +300,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
 
         private fun callGeminiApi(gKey: String, payload: JSONObject): JSONObject {
             try {
-                payload.optJSONObject("generationConfig")?.put("thinkingConfig", JSONObject().put("thinkingLevel", "minimal"))
+                payload.optJSONObject("generationConfig")?.put("thinkingConfig", JSONObject().put("thinkingLevel", "low"))
             } catch (_: Exception) {}
             val models = listOf("gemini-3.5-flash-lite", "gemini-3.8-flash", "gemini-3.6-flash")
             var lastErr = "API Error"
@@ -323,7 +323,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                         return JSONObject(raw.replace("```json", "").replace("```", "").trim())
                     }
                     lastErr = root.optJSONObject("error")?.optString("message") ?: "HTTP $code"
-                    if (code == 400 || code == 401) break
+                    if (code == 401) break
                 } catch (e: Exception) {
                     lastErr = e.message ?: "Network timeout"
                 }
