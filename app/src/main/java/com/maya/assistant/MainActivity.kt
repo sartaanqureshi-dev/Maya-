@@ -299,27 +299,34 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         }
 
         private fun callGeminiApi(gKey: String, payload: JSONObject): JSONObject {
-            val models = listOf("gemini-3.6-flash", "gemini-3.5-flash-lite", "gemini-3.8-flash")
+            try {
+                payload.optJSONObject("generationConfig")?.put("thinkingConfig", JSONObject().put("thinkingLevel", "minimal"))
+            } catch (_: Exception) {}
+            val models = listOf("gemini-3.5-flash-lite", "gemini-3.8-flash", "gemini-3.6-flash")
             var lastErr = "API Error"
             for (model in models) {
-                val conn = (URL("https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent").openConnection() as HttpURLConnection).apply {
-                    requestMethod = "POST"
-                    setRequestProperty("Content-Type", "application/json")
-                    setRequestProperty("x-goog-api-key", gKey)
-                    doOutput = true
-                    connectTimeout = 20000
-                    readTimeout = 20000
+                try {
+                    val conn = (URL("https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent").openConnection() as HttpURLConnection).apply {
+                        requestMethod = "POST"
+                        setRequestProperty("Content-Type", "application/json")
+                        setRequestProperty("x-goog-api-key", gKey)
+                        doOutput = true
+                        connectTimeout = 20000
+                        readTimeout = 45000
+                    }
+                    OutputStreamWriter(conn.outputStream).use { it.write(payload.toString()) }
+                    val code = conn.responseCode
+                    val resp = BufferedReader(InputStreamReader(if (code in 200..299) conn.inputStream else conn.errorStream)).use { it.readText() }
+                    val root = JSONObject(resp)
+                    if (code in 200..299) {
+                        val raw = root.getJSONArray("candidates").getJSONObject(0).getJSONObject("content").getJSONArray("parts").getJSONObject(0).getString("text")
+                        return JSONObject(raw.replace("```json", "").replace("```", "").trim())
+                    }
+                    lastErr = root.optJSONObject("error")?.optString("message") ?: "HTTP $code"
+                    if (code == 400 || code == 401) break
+                } catch (e: Exception) {
+                    lastErr = e.message ?: "Network timeout"
                 }
-                OutputStreamWriter(conn.outputStream).use { it.write(payload.toString()) }
-                val code = conn.responseCode
-                val resp = BufferedReader(InputStreamReader(if (code in 200..299) conn.inputStream else conn.errorStream)).use { it.readText() }
-                val root = JSONObject(resp)
-                if (code in 200..299) {
-                    val raw = root.getJSONArray("candidates").getJSONObject(0).getJSONObject("content").getJSONArray("parts").getJSONObject(0).getString("text")
-                    return JSONObject(raw.replace("```json", "").replace("```", "").trim())
-                }
-                lastErr = root.optJSONObject("error")?.optString("message") ?: "HTTP $code"
-                if (code != 503 && code != 429) break
             }
             throw RuntimeException(lastErr)
         }
