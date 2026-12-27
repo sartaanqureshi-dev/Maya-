@@ -120,7 +120,7 @@
         <circle cx="32" cy="92" r="2.5" fill="#00e676"/>
       </svg>
       <div class="avatar-side">
-        <canvas id="dashHolo" class="holo-mini" width="240" height="240"></canvas>
+        <div style="position:relative;width:120px;height:120px;border-radius:12px;border:1px solid rgba(0,229,255,0.25);background:#040a14;overflow:hidden;"><img id="dashImg" style="display:none;position:absolute;inset:0;width:100%;height:100%;object-fit:cover;mix-blend-mode:screen;animation:breathe 3s ease-in-out infinite;"><canvas id="dashHolo" style="position:relative;width:100%;height:100%;border:none;background:transparent;" width="240" height="240"></canvas></div>
         <button class="call-maya-btn" id="btnCallMaya">📞 CALL MAYA</button>
       </div>
     </div>
@@ -155,7 +155,7 @@
       <div class="speech-pill" id="callTranscript">"Hey Maya, kaisi ho?"</div>
     </div>
     <div class="call-center">
-      <div class="call-ring"><canvas id="callHolo" class="call-svg" width="280" height="280"></canvas></div>
+      <div class="call-ring"><div style="position:relative;width:180px;height:180px;border-radius:50%;overflow:hidden;"><img id="callImg" style="display:none;position:absolute;inset:0;width:100%;height:100%;object-fit:cover;mix-blend-mode:screen;animation:breathe 3s ease-in-out infinite;"><canvas id="callHolo" style="position:relative;width:100%;height:100%;" width="280" height="280"></canvas></div></div>
       <div class="call-name">MAYA</div>
       <div class="call-state" id="callState">• Listening</div>
       <div class="wave"><div class="w-bar"></div><div class="w-bar"></div><div class="w-bar"></div><div class="w-bar"></div><div class="w-bar"></div></div>
@@ -176,7 +176,7 @@
   <div class="modal" id="modalMem"><div class="modal-box"><div class="m-hdr"><h3>🧠 MEMORIES</h3><button class="del-x" data-close="modalMem">✕</button></div><div style="display:flex;gap:6px;margin-bottom:8px;"><input class="m-in" id="newMemIn" placeholder="Nayi memory..."><button class="send-btn" id="btnAddMem" style="height:36px;">ADD</button></div><div id="memList"></div></div></div>
   <div class="modal" id="modalTodo"><div class="modal-box"><div class="m-hdr"><h3>✅ TO-DO LIST</h3><button class="del-x" data-close="modalTodo">✕</button></div><div style="display:flex;gap:6px;margin-bottom:8px;"><input class="m-in" id="newTodoIn" placeholder="Aaj ka kaam likhein..."><button class="send-btn" id="btnAddTodo" style="height:36px;">ADD</button></div><div id="todoList"></div></div></div>
   <div class="modal" id="modalNotes"><div class="modal-box"><div class="m-hdr"><h3>📝 NOTES</h3><button class="del-x" data-close="modalNotes">✕</button></div><div style="display:flex;gap:6px;margin-bottom:8px;"><input class="m-in" id="newNoteIn" placeholder="Note likhein..."><button class="send-btn" id="btnAddNote" style="height:36px;">SAVE</button></div><div id="notesList"></div></div></div>
-  <div class="modal" id="modalChr"><div class="modal-box"><div class="m-hdr"><h3>🎭 CHARACTER</h3><button class="del-x" data-close="modalChr">✕</button></div><input class="m-in" id="chrUser" value="Usama" placeholder="Aapka Naam"><input class="m-in" id="chrAge" value="21" placeholder="Maya Age"><select class="m-sel" id="chrStyle"><option value="friend">Video Style (Caring Natural Friend)</option><option value="jarvis">Jarvis Pro</option></select><textarea class="m-txt" id="chrCustom" rows="3" placeholder="Extra personality instructions..."></textarea><button class="m-btn" id="btnSaveChr">SAVE CHARACTER</button></div></div>
+  <div class="modal" id="modalChr"><div class="modal-box"><div class="m-hdr"><h3>🎭 CHARACTER</h3><button class="del-x" data-close="modalChr">✕</button></div><input class="m-in" id="chrUser" value="Usama" placeholder="Aapka Naam"><input class="m-in" id="chrAge" value="21" placeholder="Maya Age"><select class="m-sel" id="chrStyle"><option value="friend">Video Style (Caring Natural Friend)</option><option value="jarvis">Jarvis Pro</option></select><textarea class="m-txt" id="chrCustom" rows="3" placeholder="Extra personality instructions..."></textarea><button class="m-btn" id="btnSaveChr">SAVE CHARACTER</button><button class="m-btn" id="btnPickAv" style="background:#10253b;color:#00e5ff;border:1px solid #00e5ff;margin-top:8px;">🖼 Gallery Se Avatar Photo Lagao</button><button class="m-btn" id="btnResetAv" style="background:none;color:#8ab;border:1px solid rgba(255,255,255,0.15);margin-top:6px;">↺ Default Hologram Wapas Lao</button></div></div>
   <div class="modal" id="modalSet"><div class="modal-box"><div class="m-hdr"><h3>⚙ SETTINGS</h3><button class="del-x" data-close="modalSet">✕</button></div><label style="font-size:11px;color:#8ab;">1. Gemini API Key (Zaroori):</label><input type="password" class="m-in" id="setGKey" placeholder="AIzaSy..."><label style="font-size:11px;color:#8ab;">2. Cartesia.ai Key (Free 20k/mo - Video Jaisi Aawaz):</label><input type="password" class="m-in" id="setVKey" placeholder="sk_car_..."><label style="font-size:11px;color:#8ab;">Voice ID (Default Ariana):</label><input class="m-in" id="setVId" value="ec1e269e-9ca0-402f-8a18-58e0e022355a"><button class="m-btn" id="btnSaveSet">SAVE SETTINGS</button><button class="m-btn" id="btnTestVoice" style="background:#14283e;color:#00e5ff;border:1px solid #00e5ff;margin-top:8px;">🔊 TEST VOICE NOW</button></div></div>
 <script>
   const hasNative = typeof MayaNative !== 'undefined';
@@ -268,127 +268,79 @@
     else addLog('maya', `Assalam-o-Alaikum ${charCfg.userName}! SETTING me API key daal kar "🔊 TEST" dabayein ya "📞 CALL MAYA" par tap karein!`);
   }, 1500);
 
+  function applyAvatarImg(src) {
+    const d = document.getElementById('dashImg'), c = document.getElementById('callImg');
+    if (src) {
+      d.src = src; d.style.display = 'block';
+      c.src = src; c.style.display = 'block';
+    } else {
+      d.style.display = 'none'; c.style.display = 'none';
+    }
+  }
+  window.setCustomAvatar = function(b64) {
+    localStorage.setItem('maya_avatar_img', b64);
+    applyAvatarImg(b64);
+    document.getElementById('modalChr').style.display = 'none';
+    addLog('sys', '🖼 Naya Avatar set ho gaya!');
+  };
+  document.getElementById('btnPickAv').onclick = () => { if (hasNative) MayaNative.pickAvatar(); };
+  document.getElementById('btnResetAv').onclick = () => { localStorage.removeItem('maya_avatar_img'); applyAvatarImg(''); };
+  applyAvatarImg(localStorage.getItem('maya_avatar_img') || '');
+
   function startStonicHologram(canvasId, checkActive) {
     const cv = document.getElementById(canvasId); if (!cv) return;
     const ctx = cv.getContext('2d'), W = cv.width, H = cv.height, sc = W / 200;
-
-    // Micro-sparks ONLY on hair & shoulders (keep face clean & clear!)
     const pts = [];
-    for (let i = 0; i < 240; i++) {
-      const u = Math.random();
-      let bx, by;
-      if (i < 165) {
-        // Flowing windswept hair behind head
-        bx = 96 - u * 54 + (Math.random() - 0.5) * 24;
-        by = 34 + u * 96 + (Math.random() - 0.5) * 14;
-      } else {
-        // Shoulders mist
-        bx = 104 + (Math.random() - 0.5) * 96;
-        by = 132 + Math.random() * 44;
-      }
-      pts.push({ bx, by, r: 0.35 + Math.random() * 0.75, ph: Math.random() * 6.28, sp: 0.5 + Math.random() });
+    for (let i = 0; i < 180; i++) {
+      pts.push({ bx: 40 + Math.random()*120, by: 30 + Math.random()*145, r: 0.4 + Math.random()*0.9, ph: Math.random()*6.28 });
     }
-
     let t = 0;
-    function hairStrand(x0,y0, cx1,cy1, cx2,cy2, x1,y1, w, col, blurPx) {
-      ctx.save();
-      if (blurPx) ctx.filter = `blur(${blurPx}px)`;
-      ctx.strokeStyle = col; ctx.lineWidth = w; ctx.lineCap = 'round';
-      ctx.beginPath(); ctx.moveTo(x0,y0); ctx.bezierCurveTo(cx1,cy1,cx2,cy2,x1,y1); ctx.stroke();
-      ctx.restore();
-    }
-
-    function faceAndBustPath() {
-      ctx.beginPath();
-      // Crown -> Forehead -> Brow -> Nose -> Lips -> Chin -> Slender Neck -> Shoulders
-      ctx.moveTo(94, 34);
-      ctx.bezierCurveTo(114, 33, 126, 42, 128, 52);
-      ctx.lineTo(126, 58);
-      ctx.bezierCurveTo(131, 63, 134, 68, 134, 71);
-      ctx.bezierCurveTo(134, 73, 129, 74, 128, 75);
-      ctx.lineTo(131, 79);
-      ctx.lineTo(128, 82);
-      ctx.lineTo(130, 85);
-      ctx.bezierCurveTo(128, 91, 124, 95, 114, 95);
-      // Neck front -> Right shoulder
-      ctx.bezierCurveTo(113, 106, 115, 116, 126, 124);
-      ctx.bezierCurveTo(142, 132, 156, 148, 162, 180);
-      ctx.lineTo(44, 180);
-      // Left shoulder -> Neck back
-      ctx.bezierCurveTo(50, 146, 68, 130, 86, 120);
-      ctx.bezierCurveTo(90, 108, 88, 94, 82, 76);
-      ctx.bezierCurveTo(78, 52, 82, 36, 94, 34);
-    }
-
     function draw() {
       const act = checkActive();
-      t += act ? 0.075 : 0.024;
+      const hasCustom = !!localStorage.getItem('maya_avatar_img');
+      t += act ? 0.08 : 0.025;
       ctx.clearRect(0, 0, W, H);
       ctx.save(); ctx.scale(sc, sc);
-
-      const pulse = act ? 1 + Math.sin(t * 3) * 0.07 : 1 + Math.sin(t) * 0.02;
-      const bg = ctx.createRadialGradient(104, 88, 6, 104, 88, 88 * pulse);
-      bg.addColorStop(0, 'rgba(0, 225, 255, 0.28)');
-      bg.addColorStop(0.5, 'rgba(0, 110, 255, 0.12)');
-      bg.addColorStop(1, 'rgba(0, 0, 0, 0)');
-      ctx.fillStyle = bg; ctx.beginPath(); ctx.arc(104, 88, 90 * pulse, 0, 6.28); ctx.fill();
-
       ctx.globalCompositeOperation = 'lighter';
 
-      // 1. Flowing windswept silky hair behind head (sweeping left)
-      const sw = Math.sin(t * 1.1) * 3;
-      hairStrand(98,36,  66,34, 46,66, 38+sw,118, 18, 'rgba(0, 175, 255, 0.24)', 7);
-      hairStrand(94,38,  68,42, 50,76, 42+sw,128, 9,  'rgba(90, 235, 255, 0.28)', 3);
-      hairStrand(96,42,  74,54, 58,90, 52+sw*0.7,140, 6, 'rgba(180, 255, 255, 0.26)', 2);
-      hairStrand(104,36, 78,44, 66,86, 62+sw*0.5,146, 5, 'rgba(0, 220, 255, 0.24)', 2.5);
-      hairStrand(88,52,  62,74, 54,108, 68,136, 7, 'rgba(0, 190, 255, 0.20)', 3.5);
+      if (!hasCustom) {
+        const pulse = act ? 1 + Math.sin(t*3)*0.07 : 1 + Math.sin(t)*0.025;
+        const bg = ctx.createRadialGradient(100, 88, 6, 100, 88, 86*pulse);
+        bg.addColorStop(0, 'rgba(0, 230, 255, 0.30)'); bg.addColorStop(1, 'rgba(0, 0, 0, 0)');
+        ctx.fillStyle = bg; ctx.beginPath(); ctx.arc(100, 88, 88*pulse, 0, 6.28); ctx.fill();
 
-      // 2. Female Face Profile, Neck & Shoulders (Translucent holographic shading)
-      ctx.save();
-      faceAndBustPath();
-      const bodyG = ctx.createLinearGradient(134, 40, 60, 178);
-      bodyG.addColorStop(0, 'rgba(200, 255, 255, 0.58)');
-      bodyG.addColorStop(0.45, 'rgba(0, 210, 255, 0.34)');
-      bodyG.addColorStop(0.85, 'rgba(0, 110, 255, 0.14)');
-      bodyG.addColorStop(1, 'rgba(0, 60, 255, 0)');
-      ctx.fillStyle = bodyG;
-      ctx.filter = 'blur(1.5px)';
-      ctx.fill();
-      ctx.restore();
+        // Soft stroke-free misty hair & head silhouette
+        ctx.save(); ctx.filter = 'blur(6px)';
+        const g = ctx.createLinearGradient(100, 32, 100, 178);
+        g.addColorStop(0, 'rgba(200, 255, 255, 0.72)');
+        g.addColorStop(0.5, 'rgba(0, 215, 255, 0.42)');
+        g.addColorStop(1, 'rgba(0, 90, 255, 0)');
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.moveTo(100,34);
+        ctx.bezierCurveTo(64,34, 48,66, 46,104);
+        ctx.bezierCurveTo(44,126, 56,136, 68,128);
+        ctx.bezierCurveTo(60,144, 46,162, 46,180);
+        ctx.lineTo(154,180);
+        ctx.bezierCurveTo(154,162, 140,144, 132,128);
+        ctx.bezierCurveTo(144,136, 156,126, 154,104);
+        ctx.bezierCurveTo(152,66, 136,34, 100,34);
+        ctx.fill();
+        ctx.restore();
 
-      // 3. Crisp luminous key-light on face profile (forehead -> nose -> lips -> chin -> collarbone)
-      ctx.save();
-      ctx.shadowColor = '#00e5ff'; ctx.shadowBlur = act ? 14 : 8;
-      ctx.strokeStyle = 'rgba(210, 255, 255, 0.85)'; ctx.lineWidth = 1.6;
-      ctx.beginPath();
-      ctx.moveTo(96, 35);
-      ctx.bezierCurveTo(114, 34, 126, 42, 128, 52);
-      ctx.lineTo(126, 58);
-      ctx.bezierCurveTo(131, 63, 134, 68, 134, 71);
-      ctx.bezierCurveTo(134, 73, 129, 74, 128, 75);
-      ctx.lineTo(131, 79); ctx.lineTo(128, 82); ctx.lineTo(130, 85);
-      ctx.bezierCurveTo(128, 91, 124, 95, 114, 95);
-      ctx.bezierCurveTo(113, 106, 115, 116, 126, 124);
-      ctx.bezierCurveTo(140, 131, 152, 144, 158, 168);
-      ctx.stroke();
-
-      // Subtle eyebrow & serene eye highlight
-      ctx.strokeStyle = 'rgba(4, 30, 52, 0.65)'; ctx.lineWidth = 1.8;
-      ctx.beginPath(); ctx.moveTo(116, 57); ctx.quadraticCurveTo(122, 55, 126, 58); ctx.stroke();
-      ctx.fillStyle = 'rgba(220, 255, 255, 0.9)';
-      ctx.beginPath(); ctx.ellipse(121, 62, 3, 1.4, 0, 0, 6.28); ctx.fill();
-      ctx.restore();
-
-      // 4. Micro stardust sparks along hair & shoulders
-      for (const p of pts) {
-        const drift = ((t * 9 * p.sp + p.ph * 8) % 24) - 12;
-        const x = p.bx + Math.sin(t * 1.1 + p.ph) * 2;
-        const y = p.by - drift * 0.35;
-        const a = 0.2 + 0.8 * Math.abs(Math.sin(t * 1.5 + p.ph));
-        ctx.fillStyle = a > 0.78 ? `rgba(255,255,255,${a})` : `rgba(0,235,255,${a})`;
-        ctx.beginPath(); ctx.arc(x, y, p.r, 0, 6.28); ctx.fill();
+        // Soft inner face glow (no dark outlines!)
+        const hg = ctx.createRadialGradient(100, 68, 2, 100, 68, 26);
+        hg.addColorStop(0, 'rgba(235, 255, 255, 0.65)'); hg.addColorStop(1, 'rgba(0, 229, 255, 0)');
+        ctx.fillStyle = hg; ctx.beginPath(); ctx.ellipse(100, 68, 19, 24, 0, 0, 6.28); ctx.fill();
       }
 
+      // Stardust sparks always shimmer smoothly (even over custom photo!)
+      for (const p of pts) {
+        const yOff = ((t * 10 + p.ph * 8) % 22) - 11;
+        const a = (hasCustom ? 0.12 : 0.22) + 0.65 * Math.abs(Math.sin(t * 1.4 + p.ph));
+        ctx.fillStyle = a > 0.72 ? `rgba(255,255,255,${a})` : `rgba(0,235,255,${a})`;
+        ctx.beginPath(); ctx.arc(p.bx + Math.sin(t+p.ph)*2, p.by - yOff*0.4, p.r, 0, 6.28); ctx.fill();
+      }
       ctx.restore();
       requestAnimationFrame(draw);
     }

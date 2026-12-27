@@ -52,6 +52,20 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     private var lastSpokenText = ""
     private val chatHistory = mutableListOf<JSONObject>()
     private val permLauncher = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { }
+    private val imgLauncher = registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) {
+            Thread {
+                try {
+                    val bmp = android.graphics.BitmapFactory.decodeStream(contentResolver.openInputStream(uri))
+                    val scaled = android.graphics.Bitmap.createScaledBitmap(bmp, 300, 300, true)
+                    val baos = ByteArrayOutputStream()
+                    scaled.compress(android.graphics.Bitmap.CompressFormat.JPEG, 90, baos)
+                    val b64 = "data:image/jpeg;base64," + Base64.encodeToString(baos.toByteArray(), Base64.NO_WRAP)
+                    runOnUiThread { webView.evaluateJavascript("window.setCustomAvatar(${JSONObject.quote(b64)})", null) }
+                } catch (_: Throwable) {}
+            }.start()
+        }
+    }
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -237,6 +251,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     override fun onDestroy() { try { speechRecognizer?.destroy() } catch (_: Throwable) {}; stopAudioInternal(); try { tts?.shutdown() } catch (_: Throwable) {}; super.onDestroy() }
     inner class MayaBridge {
         @JavascriptInterface fun refreshTelemetry() = pushTelemetry()
+        @JavascriptInterface fun pickAvatar() { runOnUiThread { try { imgLauncher.launch("image/*") } catch (_: Throwable) {} } }
         @JavascriptInterface fun stopAllAudio() = runOnUiThread { autoTalkFlag = false; stopAudioInternal() }
         @JavascriptInterface fun clearHistory() { synchronized(chatHistory) { chatHistory.clear() } }
         @JavascriptInterface fun toggleListening() { if (isListening) runOnUiThread { try { speechRecognizer?.stopListening() } catch (_: Throwable) {}; isListening = false } else startMicNow() }
