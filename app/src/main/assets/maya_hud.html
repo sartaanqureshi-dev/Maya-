@@ -271,102 +271,123 @@
   function startStonicHologram(canvasId, checkActive) {
     const cv = document.getElementById(canvasId); if (!cv) return;
     const ctx = cv.getContext('2d'), W = cv.width, H = cv.height, sc = W / 200;
+
+    // Micro-sparks ONLY on hair & shoulders (keep face clean & clear!)
     const pts = [];
-    for (let i = 0; i < 360; i++) {
-      const r = Math.random();
+    for (let i = 0; i < 240; i++) {
+      const u = Math.random();
       let bx, by;
-      if (r < 0.30) {
-        const a = Math.random() * 6.28;
-        bx = 108 + Math.cos(a) * (12 + Math.random()*13);
-        by = 68 + Math.sin(a) * (16 + Math.random()*13);
-      } else if (r < 0.74) {
-        const u = Math.random();
-        bx = 110 - u * 62 + (Math.random()-0.5)*28;
-        by = 36 + u * 96 + (Math.random()-0.5)*16;
+      if (i < 165) {
+        // Flowing windswept hair behind head
+        bx = 96 - u * 54 + (Math.random() - 0.5) * 24;
+        by = 34 + u * 96 + (Math.random() - 0.5) * 14;
       } else {
-        bx = 102 + (Math.random()-0.5) * 96;
-        by = 128 + Math.random() * 48;
+        // Shoulders mist
+        bx = 104 + (Math.random() - 0.5) * 96;
+        by = 132 + Math.random() * 44;
       }
-      pts.push({ bx, by, r: 0.35 + Math.random()*0.85, ph: Math.random()*6.28, sp: 0.5 + Math.random()*1.2 });
+      pts.push({ bx, by, r: 0.35 + Math.random() * 0.75, ph: Math.random() * 6.28, sp: 0.5 + Math.random() });
     }
+
     let t = 0;
-    function ribbon(p0x,p0y, c1x,c1y, c2x,c2y, p1x,p1y, w, col, blurPx) {
+    function hairStrand(x0,y0, cx1,cy1, cx2,cy2, x1,y1, w, col, blurPx) {
       ctx.save();
       if (blurPx) ctx.filter = `blur(${blurPx}px)`;
       ctx.strokeStyle = col; ctx.lineWidth = w; ctx.lineCap = 'round';
-      ctx.beginPath(); ctx.moveTo(p0x,p0y); ctx.bezierCurveTo(c1x,c1y,c2x,c2y,p1x,p1y); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(x0,y0); ctx.bezierCurveTo(cx1,cy1,cx2,cy2,x1,y1); ctx.stroke();
       ctx.restore();
     }
+
+    function faceAndBustPath() {
+      ctx.beginPath();
+      // Crown -> Forehead -> Brow -> Nose -> Lips -> Chin -> Slender Neck -> Shoulders
+      ctx.moveTo(94, 34);
+      ctx.bezierCurveTo(114, 33, 126, 42, 128, 52);
+      ctx.lineTo(126, 58);
+      ctx.bezierCurveTo(131, 63, 134, 68, 134, 71);
+      ctx.bezierCurveTo(134, 73, 129, 74, 128, 75);
+      ctx.lineTo(131, 79);
+      ctx.lineTo(128, 82);
+      ctx.lineTo(130, 85);
+      ctx.bezierCurveTo(128, 91, 124, 95, 114, 95);
+      // Neck front -> Right shoulder
+      ctx.bezierCurveTo(113, 106, 115, 116, 126, 124);
+      ctx.bezierCurveTo(142, 132, 156, 148, 162, 180);
+      ctx.lineTo(44, 180);
+      // Left shoulder -> Neck back
+      ctx.bezierCurveTo(50, 146, 68, 130, 86, 120);
+      ctx.bezierCurveTo(90, 108, 88, 94, 82, 76);
+      ctx.bezierCurveTo(78, 52, 82, 36, 94, 34);
+    }
+
     function draw() {
       const act = checkActive();
-      t += act ? 0.075 : 0.025;
+      t += act ? 0.075 : 0.024;
       ctx.clearRect(0, 0, W, H);
       ctx.save(); ctx.scale(sc, sc);
 
-      const pulse = act ? 1 + Math.sin(t*3.2)*0.08 : 1 + Math.sin(t)*0.03;
-      // Deep volumetric backdrop glow
-      const bg = ctx.createRadialGradient(104, 88, 6, 104, 88, 90*pulse);
-      bg.addColorStop(0, 'rgba(0, 235, 255, 0.34)');
-      bg.addColorStop(0.45, 'rgba(0, 125, 255, 0.16)');
+      const pulse = act ? 1 + Math.sin(t * 3) * 0.07 : 1 + Math.sin(t) * 0.02;
+      const bg = ctx.createRadialGradient(104, 88, 6, 104, 88, 88 * pulse);
+      bg.addColorStop(0, 'rgba(0, 225, 255, 0.28)');
+      bg.addColorStop(0.5, 'rgba(0, 110, 255, 0.12)');
       bg.addColorStop(1, 'rgba(0, 0, 0, 0)');
-      ctx.fillStyle = bg; ctx.beginPath(); ctx.arc(104, 88, 92*pulse, 0, 6.28); ctx.fill();
+      ctx.fillStyle = bg; ctx.beginPath(); ctx.arc(104, 88, 90 * pulse, 0, 6.28); ctx.fill();
 
-      // Additive Holographic Laser Light Blending (No cartoon outlines!)
       ctx.globalCompositeOperation = 'lighter';
 
-      // Flowing windswept hair waves
-      const sw = Math.sin(t * 1.1) * 3.5;
-      ribbon(112,35, 74,30, 52,64, 40+sw,120, 22, 'rgba(0, 195, 255, 0.22)', 8);
-      ribbon(110,36, 78,34, 56,70, 44+sw,126, 11, 'rgba(130, 245, 255, 0.26)', 3.5);
-      ribbon(116,38, 86,44, 66,82, 54+sw*0.7,138, 14, 'rgba(0, 220, 255, 0.20)', 5);
-      ribbon(118,42, 92,52, 74,94, 64+sw*0.5,148, 8,  'rgba(180, 255, 255, 0.24)', 2.5);
-      ribbon(116,36, 138,50, 146,84, 142-sw*0.5,134, 14, 'rgba(0, 195, 255, 0.22)', 5);
-      ribbon(116,38, 134,54, 140,90, 134-sw*0.4,136, 6,  'rgba(180, 255, 255, 0.24)', 2);
+      // 1. Flowing windswept silky hair behind head (sweeping left)
+      const sw = Math.sin(t * 1.1) * 3;
+      hairStrand(98,36,  66,34, 46,66, 38+sw,118, 18, 'rgba(0, 175, 255, 0.24)', 7);
+      hairStrand(94,38,  68,42, 50,76, 42+sw,128, 9,  'rgba(90, 235, 255, 0.28)', 3);
+      hairStrand(96,42,  74,54, 58,90, 52+sw*0.7,140, 6, 'rgba(180, 255, 255, 0.26)', 2);
+      hairStrand(104,36, 78,44, 66,86, 62+sw*0.5,146, 5, 'rgba(0, 220, 255, 0.24)', 2.5);
+      hairStrand(88,52,  62,74, 54,108, 68,136, 7, 'rgba(0, 190, 255, 0.20)', 3.5);
 
-      // Soft luminous 3/4 face, neck & fading shoulders
-      ctx.save(); ctx.filter = 'blur(5px)';
-      const headG = ctx.createRadialGradient(112, 66, 3, 108, 70, 28);
-      headG.addColorStop(0, 'rgba(235, 255, 255, 0.78)');
-      headG.addColorStop(0.55, 'rgba(0, 225, 255, 0.42)');
-      headG.addColorStop(1, 'rgba(0, 120, 255, 0)');
-      ctx.fillStyle = headG;
-      ctx.beginPath(); ctx.ellipse(108, 69, 20, 25, -0.08, 0, 6.28); ctx.fill();
-
-      const shG = ctx.createLinearGradient(104, 108, 104, 180);
-      shG.addColorStop(0, 'rgba(150, 250, 255, 0.45)');
-      shG.addColorStop(0.45, 'rgba(0, 210, 255, 0.28)');
-      shG.addColorStop(1, 'rgba(0, 80, 255, 0)');
-      ctx.fillStyle = shG;
-      ctx.beginPath();
-      ctx.moveTo(96, 92); ctx.lineTo(116, 92);
-      ctx.bezierCurveTo(118, 118, 146, 132, 154, 178);
-      ctx.lineTo(48, 178);
-      ctx.bezierCurveTo(56, 132, 92, 118, 96, 92);
+      // 2. Female Face Profile, Neck & Shoulders (Translucent holographic shading)
+      ctx.save();
+      faceAndBustPath();
+      const bodyG = ctx.createLinearGradient(134, 40, 60, 178);
+      bodyG.addColorStop(0, 'rgba(200, 255, 255, 0.58)');
+      bodyG.addColorStop(0.45, 'rgba(0, 210, 255, 0.34)');
+      bodyG.addColorStop(0.85, 'rgba(0, 110, 255, 0.14)');
+      bodyG.addColorStop(1, 'rgba(0, 60, 255, 0)');
+      ctx.fillStyle = bodyG;
+      ctx.filter = 'blur(1.5px)';
       ctx.fill();
       ctx.restore();
 
-      // Key rim-light highlight along brow/crown/shoulders
-      ribbon(98,42, 114,40, 126,52, 124,74, 2.2, 'rgba(220, 255, 255, 0.45)', 1.5);
-      ribbon(66,144, 82,126, 124,126, 140,146, 2.5, 'rgba(160, 250, 255, 0.35)', 2);
+      // 3. Crisp luminous key-light on face profile (forehead -> nose -> lips -> chin -> collarbone)
+      ctx.save();
+      ctx.shadowColor = '#00e5ff'; ctx.shadowBlur = act ? 14 : 8;
+      ctx.strokeStyle = 'rgba(210, 255, 255, 0.85)'; ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(96, 35);
+      ctx.bezierCurveTo(114, 34, 126, 42, 128, 52);
+      ctx.lineTo(126, 58);
+      ctx.bezierCurveTo(131, 63, 134, 68, 134, 71);
+      ctx.bezierCurveTo(134, 73, 129, 74, 128, 75);
+      ctx.lineTo(131, 79); ctx.lineTo(128, 82); ctx.lineTo(130, 85);
+      ctx.bezierCurveTo(128, 91, 124, 95, 114, 95);
+      ctx.bezierCurveTo(113, 106, 115, 116, 126, 124);
+      ctx.bezierCurveTo(140, 131, 152, 144, 158, 168);
+      ctx.stroke();
 
-      // 360 micro stardust particles
+      // Subtle eyebrow & serene eye highlight
+      ctx.strokeStyle = 'rgba(4, 30, 52, 0.65)'; ctx.lineWidth = 1.8;
+      ctx.beginPath(); ctx.moveTo(116, 57); ctx.quadraticCurveTo(122, 55, 126, 58); ctx.stroke();
+      ctx.fillStyle = 'rgba(220, 255, 255, 0.9)';
+      ctx.beginPath(); ctx.ellipse(121, 62, 3, 1.4, 0, 0, 6.28); ctx.fill();
+      ctx.restore();
+
+      // 4. Micro stardust sparks along hair & shoulders
       for (const p of pts) {
-        const drift = ((t * 10 * p.sp + p.ph * 9) % 26) - 13;
-        const x = p.bx + Math.sin(t * 1.2 + p.ph) * 2.2;
-        const y = p.by - drift * 0.4;
-        const a = 0.18 + 0.82 * Math.abs(Math.sin(t * 1.6 + p.ph));
+        const drift = ((t * 9 * p.sp + p.ph * 8) % 24) - 12;
+        const x = p.bx + Math.sin(t * 1.1 + p.ph) * 2;
+        const y = p.by - drift * 0.35;
+        const a = 0.2 + 0.8 * Math.abs(Math.sin(t * 1.5 + p.ph));
         ctx.fillStyle = a > 0.78 ? `rgba(255,255,255,${a})` : `rgba(0,235,255,${a})`;
-        ctx.beginPath(); ctx.arc(x, y, p.r * (act ? 1.25 : 1), 0, 6.28); ctx.fill();
+        ctx.beginPath(); ctx.arc(x, y, p.r, 0, 6.28); ctx.fill();
       }
-
-      // Subtle holographic scanline sweep
-      ctx.globalCompositeOperation = 'source-over';
-      const scanY = (t * 28) % 190;
-      const sg = ctx.createLinearGradient(0, scanY-12, 0, scanY+12);
-      sg.addColorStop(0, 'rgba(0,235,255,0)');
-      sg.addColorStop(0.5, 'rgba(0,235,255,0.12)');
-      sg.addColorStop(1, 'rgba(0,235,255,0)');
-      ctx.fillStyle = sg; ctx.fillRect(10, scanY-12, 180, 24);
 
       ctx.restore();
       requestAnimationFrame(draw);
