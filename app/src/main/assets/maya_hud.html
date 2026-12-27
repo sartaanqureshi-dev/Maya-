@@ -136,7 +136,7 @@
   <div class="modal" id="modalMemory"><div class="modal-box"><div class="modal-head"><h3>🧠 MAYA MEMORY</h3><button class="close-x" data-close="modalMemory">✕</button></div><div style="display:flex; gap:6px; margin-bottom:8px;"><input class="m-input" id="newMemInput" placeholder="Nayi memory..."><button class="send-btn" id="btnAddMem">ADD</button></div><div id="memList"></div></div></div>
   <div class="modal" id="modalSkills"><div class="modal-box"><div class="modal-head"><h3>⚡ SKILLS</h3><button class="close-x" data-close="modalSkills">✕</button></div><label class="mem-item"><span>📱 Mobile Control</span><input type="checkbox" id="sklMob" checked></label><label class="mem-item"><span>👁 Camera Vision</span><input type="checkbox" id="sklCam" checked></label><label class="mem-item"><span>🧠 Auto-Learn Memory</span><input type="checkbox" id="sklMem" checked></label><button class="save-btn" id="btnSaveSkills">SAVE</button></div></div>
   <div class="modal" id="modalCharacter"><div class="modal-box"><div class="modal-head"><h3>🎭 CHARACTER</h3><button class="close-x" data-close="modalCharacter">✕</button></div><label class="field-label">Aapka Naam:</label><input class="m-input" id="chrUserName" value="Usama"><label class="field-label">Maya ki Umar:</label><input class="m-input" id="chrAge" value="21"><label class="field-label">Style:</label><select class="m-select" id="chrPreset"><option value="friend">Video Style (Natural Caring Friend)</option><option value="jarvis">Jarvis Pro</option></select><label class="field-label">Extra:</label><textarea class="m-textarea" id="chrCustom"></textarea><button class="save-btn" id="btnSaveChar">SAVE</button></div></div>
-  <div class="modal" id="modalSetting"><div class="modal-box"><div class="modal-head"><h3>⚙ SETTINGS</h3><button class="close-x" data-close="modalSetting">✕</button></div><label class="field-label">Gemini API Key:</label><input type="password" class="m-input" id="setGeminiKey" placeholder="AIzaSy..."><label class="field-label">ElevenLabs API Key (Optional):</label><input type="password" class="m-input" id="setElevenKey" placeholder="sk_..."><label class="field-label">Voice ID:</label><input class="m-input" id="setElevenVoice" value="EXAVITQu4vr4xnSDxMaL"><button class="save-btn" id="btnSaveSet">SAVE</button></div></div>
+  <div class="modal" id="modalSetting"><div class="modal-box"><div class="modal-head"><h3>⚙ SETTINGS</h3><button class="close-x" data-close="modalSetting">✕</button></div><label class="field-label">Gemini API Key:</label><input type="password" class="m-input" id="setGeminiKey" placeholder="AIzaSy..."><label class="field-label">Cartesia.ai (Free 20k/mo) / ElevenLabs Key:</label><input type="password" class="m-input" id="setElevenKey" placeholder="sk_..."><label class="field-label">Voice ID:</label><input class="m-input" id="setElevenVoice" value="57dcab65-68ac-45a6-8480-6c4c52ec1cd1"><button class="save-btn" id="btnSaveSet">SAVE</button></div></div>
 <script>
   const hasNative = typeof MayaNative !== 'undefined';
   let torchOn = false, awarenessOn = true, camOn = true, voiceOn = true, autoTalkOn = true;
@@ -173,11 +173,11 @@
     const gKey = localStorage.getItem('maya_gemini_key') || '';
     if (!gKey) { addLog('maya', 'Usama, pehle SETTING me apni free Gemini API Key daalo!'); openModal('modalSetting'); return; }
     window.setHoloStatus('⚡ Maya is thinking');
-    MayaNative.processCommand(text, gKey, localStorage.getItem('maya_eleven_key') || '', localStorage.getItem('maya_eleven_voice') || 'EXAVITQu4vr4xnSDxMaL', JSON.stringify({ memories, charCfg, skills, awarenessOn, camOn: camOn && skills.cam, voiceOn, autoTalkOn }));
+    MayaNative.processCommand(text, gKey, localStorage.getItem('maya_eleven_key') || '', localStorage.getItem('maya_eleven_voice') || '57dcab65-68ac-45a6-8480-6c4c52ec1cd1', JSON.stringify({ memories, charCfg, skills, awarenessOn, camOn: camOn && skills.cam, voiceOn, autoTalkOn }));
   }
   setTimeout(() => {
     const gKey = localStorage.getItem('maya_gemini_key') || '';
-    if (hasNative && gKey && awarenessOn) MayaNative.proactiveGreet(gKey, localStorage.getItem('maya_eleven_key') || '', localStorage.getItem('maya_eleven_voice') || 'EXAVITQu4vr4xnSDxMaL', JSON.stringify({ memories, charCfg, skills, awarenessOn, camOn: camOn && skills.cam, voiceOn, autoTalkOn }));
+    if (hasNative && gKey && awarenessOn) MayaNative.proactiveGreet(gKey, localStorage.getItem('maya_eleven_key') || '', localStorage.getItem('maya_eleven_voice') || '57dcab65-68ac-45a6-8480-6c4c52ec1cd1', JSON.stringify({ memories, charCfg, skills, awarenessOn, camOn: camOn && skills.cam, voiceOn, autoTalkOn }));
     else addLog('maya', `Assalam-o-Alaikum ${charCfg.userName}! Main Maya hoon. SETTING me Gemini API Key daal kar mujhe zinda karo!`);
   }, 1500);
   document.getElementById('modeNew').onclick = () => { document.getElementById('holoBox').classList.remove('classic'); document.getElementById('modeNew').classList.add('active'); document.getElementById('modeClassic').classList.remove('active'); };
@@ -201,7 +201,7 @@
   function openModal(id) {
     if (id === 'modalMemory') renderMemories();
     if (id === 'modalCharacter') { document.getElementById('chrUserName').value = charCfg.userName; document.getElementById('chrAge').value = charCfg.age; document.getElementById('chrPreset').value = charCfg.preset; document.getElementById('chrCustom').value = charCfg.custom; }
-    if (id === 'modalSetting') { document.getElementById('setGeminiKey').value = localStorage.getItem('maya_gemini_key') || ''; document.getElementById('setElevenKey').value = localStorage.getItem('maya_eleven_key') || ''; document.getElementById('setElevenVoice').value = localStorage.getItem('maya_eleven_voice') || 'EXAVITQu4vr4xnSDxMaL'; }
+    if (id === 'modalSetting') { document.getElementById('setGeminiKey').value = localStorage.getItem('maya_gemini_key') || ''; document.getElementById('setElevenKey').value = localStorage.getItem('maya_eleven_key') || ''; document.getElementById('setElevenVoice').value = localStorage.getItem('maya_eleven_voice') || '57dcab65-68ac-45a6-8480-6c4c52ec1cd1'; }
     document.getElementById(id).style.display = 'flex';
   }
   document.getElementById('nodeMem').onclick = () => openModal('modalMemory');

@@ -158,24 +158,81 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         runOnUiThread { webView.evaluateJavascript("window.setHoloStatus('🎙 Tap Maya to Speak','')", null) }
     }
 
-    private fun speakSmart(displayReply: String, voiceText: String, voiceLang: String, elevenKey: String, elevenVoice: String, voiceOn: Boolean, allowAuto: Boolean) {
-        autoTalkFlag = allowAuto; if (!voiceOn) { if (allowAuto) Handler(Looper.getMainLooper()).postDelayed({ startMicNow() }, 350); return }; stopAudioInternal()
-        if (elevenKey.isNotBlank()) {
+    private fun speakSmart(displayReply: String, voiceText: String, voiceLang: String, voiceKey: String, voiceId: String, voiceOn: Boolean, allowAuto: Boolean) {
+        autoTalkFlag = allowAuto
+        if (!voiceOn) { if (allowAuto) Handler(Looper.getMainLooper()).postDelayed({ startMicNow() }, 350); return }
+        stopAudioInternal()
+
+        if (voiceKey.isNotBlank()) {
+            val useEleven = voiceKey.startsWith("sk_") && !voiceKey.startsWith("sk_car_")
             try {
-                val conn = (URL("https://api.elevenlabs.io/v1/text-to-speech/$elevenVoice").openConnection() as HttpURLConnection).apply { requestMethod = "POST"; setRequestProperty("xi-api-key", elevenKey); setRequestProperty("Content-Type", "application/json"); doOutput = true }
-                OutputStreamWriter(conn.outputStream).use { it.write(JSONObject().put("text", voiceText).put("model_id", "eleven_flash_v2_5").toString()) }
-                if (conn.responseCode in 200..299) {
-                    val file = File(cacheDir, "maya_voice.mp3"); conn.inputStream.use { input -> FileOutputStream(file).use { input.copyTo(it) } }
-                    runOnUiThread {
-                        mediaPlayer = MediaPlayer().apply { setDataSource(file.absolutePath); prepare(); setOnCompletionListener { webView.evaluateJavascript("window.setHoloStatus('🎙 Tap Maya to Speak','')", null); if (autoTalkFlag) Handler(Looper.getMainLooper()).postDelayed({ startMicNow() }, 350) }; start() }
-                        webView.evaluateJavascript("window.setHoloStatus('🔊 Maya is speaking','speaking')", null)
-                    }; return
+                if (!useEleven) {
+                    // Cartesia Sonic-3.6 (Free 20,000 credits/mo, Natural Urdu & Emotions)
+                    val conn = (URL("https://api.cartesia.ai/tts/bytes").openConnection() as HttpURLConnection).apply {
+                        requestMethod = "POST"
+                        setRequestProperty("X-API-Key", voiceKey)
+                        setRequestProperty("Cartesia-Version", "2026-08-14")
+                        setRequestProperty("Content-Type", "application/json")
+                        doOutput = true
+                        connectTimeout = 15000
+                        readTimeout = 15000
+                    }
+                    val vId = if (voiceId.isNotBlank() && !voiceId.startsWith("EXA")) voiceId else "57dcab65-68ac-45a6-8480-6c4c52ec1cd1"
+                    val fmt = JSONObject().put("container", "wav").put("encoding", "pcm_s16le").put("sample_rate", 44100)
+                    val body = JSONObject()
+                        .put("model_id", "sonic-3.6")
+                        .put("transcript", voiceText.ifBlank { displayReply })
+                        .put("voice", vId)
+                        .put("output_format", fmt)
+                        .put("language", if (voiceLang == "en") "en" else "ur")
+                    OutputStreamWriter(conn.outputStream).use { it.write(body.toString()) }
+                    if (conn.responseCode in 200..299) {
+                        val file = File(cacheDir, "maya_voice.wav")
+                        conn.inputStream.use { input -> FileOutputStream(file).use { input.copyTo(it) } }
+                        runOnUiThread {
+                            mediaPlayer = MediaPlayer().apply {
+                                setDataSource(file.absolutePath); prepare()
+                                setOnCompletionListener { webView.evaluateJavascript("window.setHoloStatus('🎙 Tap Maya to Speak','')", null); if (autoTalkFlag) Handler(Looper.getMainLooper()).postDelayed({ startMicNow() }, 350) }
+                                start()
+                            }
+                            webView.evaluateJavascript("window.setHoloStatus('🔊 Maya is speaking','speaking')", null)
+                        }
+                        return
+                    }
+                } else {
+                    val conn = (URL("https://api.elevenlabs.io/v1/text-to-speech/$voiceId").openConnection() as HttpURLConnection).apply {
+                        requestMethod = "POST"; setRequestProperty("xi-api-key", voiceKey); setRequestProperty("Content-Type", "application/json"); doOutput = true
+                    }
+                    OutputStreamWriter(conn.outputStream).use { it.write(JSONObject().put("text", voiceText).put("model_id", "eleven_flash_v2_5").toString()) }
+                    if (conn.responseCode in 200..299) {
+                        val file = File(cacheDir, "maya_voice.mp3")
+                        conn.inputStream.use { input -> FileOutputStream(file).use { input.copyTo(it) } }
+                        runOnUiThread {
+                            mediaPlayer = MediaPlayer().apply {
+                                setDataSource(file.absolutePath); prepare()
+                                setOnCompletionListener { webView.evaluateJavascript("window.setHoloStatus('🎙 Tap Maya to Speak','')", null); if (autoTalkFlag) Handler(Looper.getMainLooper()).postDelayed({ startMicNow() }, 350) }
+                                start()
+                            }
+                            webView.evaluateJavascript("window.setHoloStatus('🔊 Maya is speaking','speaking')", null)
+                        }
+                        return
+                    }
                 }
             } catch (_: Exception) {}
         }
+
         if (!isTtsReady) return
+        val hasHindi = (tts?.isLanguageAvailable(Locale("hi", "IN")) ?: -1) >= TextToSpeech.LANG_AVAILABLE
+        val targetLoc = when {
+            voiceLang == "ur" && hasUrduTts -> Locale("ur", "PK")
+            voiceLang == "ur" && hasHindi -> Locale("hi", "IN")
+            else -> Locale("en", "US")
+        }
+        tts?.language = targetLoc
+        try {
+            tts?.voices?.filter { it.locale.language == targetLoc.language }?.maxByOrNull { it.quality }?.let { tts?.voice = it }
+        } catch (_: Exception) {}
         val txtToSpeak = if (voiceLang == "ur" && hasUrduTts) voiceText else displayReply
-        tts?.language = if (voiceLang == "ur" && hasUrduTts) Locale("ur", "PK") else Locale("en", "US")
         tts?.speak(txtToSpeak, TextToSpeech.QUEUE_FLUSH, Bundle().apply { putString(TextToSpeech.Engine.KEY_PARAM_UTTERANCE_ID, "MAYA") }, "MAYA")
     }
 
