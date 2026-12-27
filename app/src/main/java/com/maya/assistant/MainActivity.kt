@@ -57,7 +57,12 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         try { window.statusBarColor = Color.parseColor("#08101a"); window.navigationBarColor = Color.parseColor("#060c14") } catch (_: Throwable) {}
-        webView = WebView(this); setContentView(webView)
+        val rootLayout = android.widget.FrameLayout(this).apply { setBackgroundColor(Color.parseColor("#060c14")) }
+        webView = WebView(this); rootLayout.addView(webView); setContentView(rootLayout)
+        androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(rootLayout) { v, insets ->
+            val bars = insets.getInsets(androidx.core.view.WindowInsetsCompat.Type.systemBars() or androidx.core.view.WindowInsetsCompat.Type.ime())
+            v.setPadding(bars.left, bars.top, bars.right, bars.bottom); insets
+        }
         webView.settings.apply { javaScriptEnabled = true; domStorageEnabled = true; allowFileAccess = true }
         webView.webViewClient = WebViewClient()
         webView.addJavascriptInterface(MayaBridge(), "MayaNative")
