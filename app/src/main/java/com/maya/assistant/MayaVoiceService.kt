@@ -1,0 +1,128 @@
+package com.maya.assistant
+
+import android.app.*
+import android.content.Intent
+import android.content.pm.ServiceInfo
+import android.graphics.*
+import android.graphics.drawable.GradientDrawable
+import android.os.Build
+import android.os.IBinder
+import android.provider.Settings
+import android.view.*
+import android.widget.TextView
+import androidx.core.app.NotificationCompat
+
+class MayaVoiceService : Service() {
+    companion object {
+        var onBubbleTap: (() -> Unit)? = null
+        var isRunning = false
+    }
+    private var wm: WindowManager? = null
+    private var bubbleView: TextView? = null
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action == "STOP") {
+            removeBubble()
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) stopForeground(STOP_FOREGROUND_REMOVE)
+            else @Suppress("DEPRECATION") stopForeground(true)
+            isRunning = false
+            stopSelf()
+            return START_NOT_STICKY
+        }
+        isRunning = true
+        val chId = "maya_voice_ch"
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val ch = NotificationChannel(chId, "MAYA Live Voice", NotificationManager.IMPORTANCE_LOW)
+            getSystemService(NotificationManager::class.java).createNotificationChannel(ch)
+        }
+        val pi = PendingIntent.getActivity(
+            this, 0,
+            Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT),
+            PendingIntent.FLAG_IMMUTABLE
+        )
+        val notif = NotificationCompat.Builder(this, chId)
+            .setContentTitle("MAYA AI Active")
+            .setContentText("Background voice & floating control chal raha hai")
+            .setSmallIcon(R.drawable.ic_maya)
+            .setContentIntent(pi)
+            .setOngoing(true)
+            .build()
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            startForeground(101, notif, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
+        } else {
+            startForeground(101, notif)
+        }
+
+        if (Settings.canDrawOverlays(this) && bubbleView == null) {
+            showBubble()
+        }
+        return START_STICKY
+    }
+
+    private fun showBubble() {
+        try {
+            wm = getSystemService(WINDOW_SERVICE) as WindowManager
+            val tv = TextView(this).apply {
+                text = "MAYA"
+                textSize = 11f
+                setTextColor(Color.parseColor("#00EAFF"))
+                gravity = Gravity.CENTER
+                typeface = Typeface.DEFAULT_BOLD
+                background = GradientDrawable().apply {
+                    shape = GradientDrawable.OVAL
+                    setColor(Color.parseColor("#E6040A14"))
+                    setStroke(5, Color.parseColor("#00EAFF"))
+                }
+            }
+            val type = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O)
+                WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+            else @Suppress("DEPRECATION") WindowManager.LayoutParams.TYPE_PHONE
+
+            val size = (58 * resources.displayMetrics.density).toInt()
+            val params = WindowManager.LayoutParams(
+                size, size, type,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
+                PixelFormat.TRANSLUCENT
+            ).apply {
+                gravity = Gravity.TOP or Gravity.START
+                x = 40; y = 260
+            }
+
+            var ix = 0; var iy = 0; var tx = 0f; var ty = 0f
+            tv.setOnTouchListener { _, ev ->
+                when (ev.action) {
+                    MotionEvent.ACTION_DOWN -> { ix = params.x; iy = params.y; tx = ev.rawX; ty = ev.rawY; true }
+                    MotionEvent.ACTION_MOVE -> {
+                        params.x = ix + (ev.rawX - tx).toInt()
+                        params.y = iy + (ev.rawY - ty).toInt()
+                        try { wm?.updateViewLayout(tv, params) } catch (_: Exception) {}
+                        true
+                    }
+                    MotionEvent.ACTION_UP -> {
+                        if (Math.abs(ev.rawX - tx) < 12 && Math.abs(ev.rawY - ty) < 12) {
+                            onBubbleTap?.invoke()
+                        }
+                        true
+                    }
+                    else -> false
+                }
+            }
+            tv.setOnLongClickListener {
+                startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT))
+                true
+            }
+            wm?.addView(tv, params)
+            bubbleView = tv
+        } catch (_: Exception) {}
+    }
+
+    private fun removeBubble() {
+        try { bubbleView?.let { wm?.removeView(it) } } catch (_: Exception) {}
+        bubbleView = null
+    }
+
+    override fun onDestroy() { removeBubble(); isRunning = false; super.onDestroy() }
+}
