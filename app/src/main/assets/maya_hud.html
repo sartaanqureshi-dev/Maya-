@@ -87,6 +87,7 @@
   <div class="hdr">
     <div class="hdr-title">◈ MAYA AI</div>
     <div class="hdr-right">
+      <div class="pill" id="wakePill">👂 Hey Maya</div>
       <div class="pill on" id="camPill">👁 Cam</div>
       <div class="pill on" id="awarePill"><span class="dot"></span>Aware</div>
       <button class="pill" id="btnTestTop" style="color:var(--cyan);border-color:var(--cyan);">🔊 Test</button>
@@ -252,6 +253,8 @@
   document.getElementById('cPocket').onclick = () => { document.getElementById('pocketScreen').classList.add('active'); };
   let lastTap = 0; document.getElementById('pocketScreen').onclick = () => { const now=Date.now(); if(now-lastTap<400) document.getElementById('pocketScreen').classList.remove('active'); lastTap=now; };
   document.getElementById('btnCallSpeaker').onclick = function() { voiceOn=!voiceOn; this.innerText=voiceOn?'🔊 Speaker ON':'🔇 Muted'; if(!voiceOn&&hasNative) MayaNative.stopAllAudio(); };
+  let wakeOn = false;
+  document.getElementById('wakePill').onclick = function() { wakeOn=!wakeOn; this.classList.toggle('on',wakeOn); if(hasNative) MayaNative.setWakeMode(wakeOn); addLog('sys', wakeOn ? '👂 Hey Maya ON: Ab aap app minimize karke bhi "Maya" bol kar bula sakte hain!' : '👂 Hey Maya OFF'); };
   document.getElementById('camPill').onclick = function() { camOn=!camOn; this.classList.toggle('on',camOn); };
   document.getElementById('awarePill').onclick = function() { awareOn=!awareOn; this.classList.toggle('on',awareOn); };
   document.getElementById('btnMic').onclick = () => { if (hasNative) MayaNative.toggleListening(); };
