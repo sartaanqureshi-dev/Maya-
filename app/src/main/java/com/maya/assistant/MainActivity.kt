@@ -352,7 +352,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                     val photoB64 = if (useCam && needsCam) captureFrontCameraBase64() else null
                     val bat = (getSystemService(Context.BATTERY_SERVICE) as BatteryManager).getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
                     val memStr = (0 until memArr.length()).joinToString("\n") { "- ${memArr.getString(it)}" }
-                    val sysPrompt = "You are MAYA (age ${c.optString("age","21")}), ${c.optString("userName","Usama")}'s warm, loving AI companion inside his phone. ${c.optString("custom","")}. Awareness(${if(aware)"ON" else "OFF"}): Time=${Date()}, Weather=$cachedWeather, Bat=${bat}%. Memories:\n$memStr\nActions:\n- PLAY_YOUTUBE: target=exact song/video name (when user wants to listen/watch on YouTube)\n- OPEN_MAP: target=place/city/address name (when user wants to go somewhere or find location)\n- CALL: target=contact name or phone number\n- OPEN_APP: target=app name\n- TORCH_ON / TORCH_OFF / WIFI_SETTINGS / NONE\nReturn ONLY JSON: {\"action\":\"PLAY_YOUTUBE\"|\"OPEN_MAP\"|\"CALL\"|\"OPEN_APP\"|\"TORCH_ON\"|\"TORCH_OFF\"|\"WIFI_SETTINGS\"|\"NONE\",\"target\":\"\",\"display_reply\":\"short warm Roman Urdu\",\"voice_lang\":\"ur\"|\"en\",\"voice_text\":\"clean Urdu script or English\",\"new_memory\":\"\",\"delete_memory\":\"\",\"save_note\":\"\",\"add_todo\":\"\"}"
+                    val sysPrompt = "You are MAYA (age ${c.optString("age","21")}), ${c.optString("userName","Usama")}'s warm, loving AI companion inside his phone. ${c.optString("custom","")}. Awareness(${if(aware)"ON" else "OFF"}): Time=${Date()}, Weather=$cachedWeather, Bat=${bat}%. Memories:\n$memStr\nActions:\n- PLAY_YOUTUBE: target=ONLY the song/video name (e.g. 'Pasoori'). NEVER use OPEN_APP when user wants to play/listen/search a song or video on YouTube!\n- OPEN_MAP: target=place/city/address name (when user wants to go somewhere or find location)\n- CALL: target=contact name or phone number\n- OPEN_APP: target=app name\n- TORCH_ON / TORCH_OFF / WIFI_SETTINGS / NONE\nReturn ONLY JSON: {\"action\":\"PLAY_YOUTUBE\"|\"OPEN_MAP\"|\"CALL\"|\"OPEN_APP\"|\"TORCH_ON\"|\"TORCH_OFF\"|\"WIFI_SETTINGS\"|\"NONE\",\"target\":\"\",\"display_reply\":\"short warm Roman Urdu\",\"voice_lang\":\"ur\"|\"en\",\"voice_text\":\"clean Urdu script or English\",\"new_memory\":\"\",\"delete_memory\":\"\",\"save_note\":\"\",\"add_todo\":\"\"}"
                     val parts = JSONArray().put(JSONObject().put("text", userText))
                     if (photoB64 != null) parts.put(JSONObject().put("inlineData", JSONObject().put("mimeType", "image/jpeg").put("data", photoB64)))
                     val contents = JSONArray(); synchronized(chatHistory) { for (m in chatHistory) contents.put(m); contents.put(JSONObject().put("role", "user").put("parts", parts)) }
@@ -432,12 +432,32 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             try {
                 when (action) {
                     "PLAY_YOUTUBE" -> {
-                        val q = target.ifBlank { "trending song" }
-                        val yt = Intent(MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH).apply {
-                            setPackage("com.google.android.youtube"); putExtra(SearchManager.QUERY, q); addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                        }
-                        try { startActivity(yt) } catch (_: Throwable) {
-                            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.youtube.com/results?search_query=${Uri.encode(q)}")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                        val q = target.replace("youtube", "", ignoreCase = true).trim().ifBlank { "trending song" }
+                        var vid: String? = null
+                        try {
+                            val c = (URL("https://www.youtube.com/results?search_query=${Uri.encode(q)}").openConnection() as HttpURLConnection).apply {
+                                setRequestProperty("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36")
+                                connectTimeout = 5000; readTimeout = 5000
+                            }
+                            val html = BufferedReader(InputStreamReader(c.inputStream)).use { it.readText() }
+                            val m = Regex("\"videoRenderer\":\\{\"videoId\":\"([a-zA-Z0-9_-]{11})\"").find(html)
+                                ?: Regex("\"videoId\":\"([a-zA-Z0-9_-]{11})\"").find(html)
+                            vid = m?.groupValues?.get(1)
+                        } catch (_: Throwable) {}
+                        if (vid != null) {
+                            val playIt = Intent(Intent.ACTION_VIEW, Uri.parse("https://www.youtube.com/watch?v=$vid")).apply {
+                                setPackage("com.google.android.youtube"); addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            }
+                            try { startActivity(playIt) } catch (_: Throwable) {
+                                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.youtube.com/watch?v=$vid")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                            }
+                        } else {
+                            val srch = Intent(Intent.ACTION_SEARCH).apply {
+                                setPackage("com.google.android.youtube"); putExtra(SearchManager.QUERY, q); addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            }
+                            try { startActivity(srch) } catch (_: Throwable) {
+                                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.youtube.com/results?search_query=${Uri.encode(q)}")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                            }
                         }
                     }
                     "OPEN_MAP" -> {
