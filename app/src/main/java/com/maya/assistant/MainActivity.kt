@@ -52,6 +52,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     private var hasUrduTts = false
     private var mediaPlayer: MediaPlayer? = null
     private var speechRecognizer: SpeechRecognizer? = null
+    private var liveClient: MayaLiveClient? = null
     private var isListening = false
     private var isSpeakingNow = false
     private var autoTalkFlag = false
@@ -306,7 +307,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             } catch (_: Throwable) { isSpeakingNow = false }
         }
     }
-    override fun onDestroy() { wakeModeActive = false; try { if (wakeLock?.isHeld == true) wakeLock?.release() } catch (_: Throwable) {}; try { speechRecognizer?.destroy() } catch (_: Throwable) {}; stopAudioInternal(); try { tts?.shutdown() } catch (_: Throwable) {}; super.onDestroy() }
+    override fun onDestroy() { wakeModeActive = false; try { liveClient?.stop() } catch (_: Throwable) {}; try { if (wakeLock?.isHeld == true) wakeLock?.release() } catch (_: Throwable) {}; try { speechRecognizer?.destroy() } catch (_: Throwable) {}; stopAudioInternal(); try { tts?.shutdown() } catch (_: Throwable) {}; super.onDestroy() }
     inner class MayaBridge {
         @JavascriptInterface fun refreshTelemetry() = pushTelemetry()
         @JavascriptInterface fun pickAvatar() { runOnUiThread { try { imgLauncher.launch("image/*") } catch (_: Throwable) {} } }
@@ -331,8 +332,55 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                 runOnUiThread { try { speechRecognizer?.cancel(); isListening = false } catch (_: Throwable) {} }
             }
         }
-        @JavascriptInterface fun startCallMode() { try { ContextCompat.startForegroundService(this@MainActivity, Intent(this@MainActivity, MayaVoiceService::class.java)) } catch (_: Throwable) {}; inWakeCmdWindow = true; startMicNow() }
-        @JavascriptInterface fun endCallMode() { autoTalkFlag = false; stopAudioInternal(); if (!wakeModeActive) try { startService(Intent(this@MainActivity, MayaVoiceService::class.java).setAction("STOP")) } catch (_: Throwable) {} }
+        @JavascriptInterface fun startLiveCall(gKey: String, stateJson: String) {
+            runOnUiThread {
+                stopAudioInternal()
+                try { speechRecognizer?.cancel(); isListening = false } catch (_: Throwable) {}
+                try { ContextCompat.startForegroundService(this@MainActivity, Intent(this@MainActivity, MayaVoiceService::class.java)) } catch (_: Throwable) {}
+            }
+            Thread {
+                try {
+                    val st = JSONObject(stateJson); val c = st.getJSONObject("charCfg"); val memArr = st.getJSONArray("memories")
+                    val memStr = (0 until memArr.length()).joinToString("\n") { "- ${memArr.getString(it)}" }
+                    val sys = "You are MAYA (age ${c.optString("age","21")}), ${c.optString("userName","Usama")}'s warm, caring, human-like AI companion. Speak naturally in conversational Roman Urdu / Urdu and English mix, with short lively sentences and real emotion! ${c.optString("custom","")}. Memories:\n$memStr\nCurrent Weather: $cachedWeather, Time: ${Date()}. Use your tools whenever Usama asks to play a YouTube song, call someone, open a map location, control his phone, or remember something."
+                    if (liveClient == null) {
+                        liveClient = MayaLiveClient(
+                            this@MainActivity,
+                            onStatus = { txt, mode -> runOnUiThread { webView.evaluateJavascript("window.setHoloStatus(${JSONObject.quote(txt)},${JSONObject.quote(mode)})", null) } },
+                            onTranscript = { role, txt ->
+                                runOnUiThread {
+                                    if (role == "maya") webView.evaluateJavascript("window.onMayaReply(${JSONObject.quote(txt)},'','','','')", null)
+                                    else if (role == "user") webView.evaluateJavascript("document.getElementById('callTranscript').innerText=${JSONObject.quote(txt)};addLog('user',${JSONObject.quote(txt)})", null)
+                                    else webView.evaluateJavascript("addLog('sys',${JSONObject.quote(txt)})", null)
+                                }
+                            },
+                            onToolCall = { name, args ->
+                                when (name) {
+                                    "play_youtube" -> { executeMobileAction("PLAY_YOUTUBE", args.optString("query")); "Playing ${args.optString("query")} on YouTube" }
+                                    "call_contact" -> resolveAndCall(args.optString("target")) ?: "Done"
+                                    "open_map" -> { executeMobileAction("OPEN_MAP", args.optString("place")); "Showing ${args.optString("place")} on Google Maps" }
+                                    "control_device" -> { executeMobileAction(args.optString("action"), args.optString("target")); "Done" }
+                                    "save_memory" -> { val f = args.optString("fact"); runOnUiThread { webView.evaluateJavascript("window.onMayaReply('Saved memory',${JSONObject.quote(f)},'','','')", null) }; "Remembered: $f" }
+                                    else -> "OK"
+                                }
+                            }
+                        )
+                    }
+                    liveClient?.start(gKey, sys)
+                } catch (e: Throwable) {
+                    runOnUiThread { webView.evaluateJavascript("addLog('sys',${JSONObject.quote("Live Start Err: ${e.message}")})", null) }
+                }
+            }.start()
+        }
+        @JavascriptInterface fun endLiveCall() {
+            Thread { liveClient?.stop() }.start()
+            if (!wakeModeActive) try { startService(Intent(this@MainActivity, MayaVoiceService::class.java).setAction("STOP")) } catch (_: Throwable) {}
+        }
+        @JavascriptInterface fun setLiveMute(m: Boolean) { liveClient?.muted = m }
+        @JavascriptInterface fun setLiveSpeaker(s: Boolean) { liveClient?.setSpeaker(s) }
+        @JavascriptInterface fun sendLiveCamSnap() { Thread { captureFrontCameraBase64()?.let { liveClient?.sendImageFrame(it) } }.start() }
+        @JavascriptInterface fun startCallMode() {}
+        @JavascriptInterface fun endCallMode() { endLiveCall() }
         @JavascriptInterface fun minimizeWithBubble() {
             runOnUiThread {
                 if (!Settings.canDrawOverlays(this@MainActivity)) { try { startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName"))) } catch (_: Throwable) {} }
