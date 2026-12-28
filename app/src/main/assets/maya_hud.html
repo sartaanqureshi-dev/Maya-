@@ -254,7 +254,7 @@
   let lastTap = 0; document.getElementById('pocketScreen').onclick = () => { const now=Date.now(); if(now-lastTap<400) document.getElementById('pocketScreen').classList.remove('active'); lastTap=now; };
   document.getElementById('btnCallSpeaker').onclick = function() { voiceOn=!voiceOn; this.innerText=voiceOn?'🔊 Speaker ON':'🔇 Muted'; if(!voiceOn&&hasNative) MayaNative.stopAllAudio(); };
   let wakeOn = false;
-  document.getElementById('wakePill').onclick = function() { wakeOn=!wakeOn; this.classList.toggle('on',wakeOn); if(hasNative) MayaNative.setWakeMode(wakeOn); addLog('sys', wakeOn ? '👂 Hey Maya ON: Ab aap app minimize karke bhi "Maya" bol kar bula sakte hain!' : '👂 Hey Maya OFF'); };
+  document.getElementById('wakePill').onclick = function() { wakeOn=!wakeOn; this.classList.toggle('on',wakeOn); if(hasNative) MayaNative.setWakeMode(wakeOn, localStorage.getItem('maya_eleven_key')||'', localStorage.getItem('maya_eleven_voice')||'ec1e269e-9ca0-402f-8a18-58e0e022355a'); addLog('sys', wakeOn ? '👂 Hey Maya ON: Ab aap app minimize karke bhi "Maya" bol kar bula sakte hain!' : '👂 Hey Maya OFF'); };
   document.getElementById('camPill').onclick = function() { camOn=!camOn; this.classList.toggle('on',camOn); };
   document.getElementById('awarePill').onclick = function() { awareOn=!awareOn; this.classList.toggle('on',awareOn); };
   document.getElementById('btnMic').onclick = () => { if (hasNative) MayaNative.toggleListening(); };

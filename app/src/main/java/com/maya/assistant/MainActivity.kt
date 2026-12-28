@@ -59,6 +59,9 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     private var inWakeCmdWindow = false
     private var cachedWeather = "26°C Clear"
     private var lastSpokenText = ""
+    private var savedVKey = ""
+    private var savedVId = ""
+    private var wakeLock: PowerManager.WakeLock? = null
     private val chatHistory = mutableListOf<JSONObject>()
 
     private val permLauncher = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { }
@@ -159,8 +162,14 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         return base64Result
     }
 
+    private fun isWakeWord(txt: String): Boolean {
+        val low = txt.lowercase()
+        return listOf("maya", "maiya", "mayaa", "meya", "maia", "miya", "مایا", "مایہ", "مايا", "میاں", "مای").any { low.contains(it) }
+    }
+
     private fun setupSpeechRecognizer() {
         if (!SpeechRecognizer.isRecognitionAvailable(this)) return
+        try { speechRecognizer?.destroy() } catch (_: Throwable) {}
         speechRecognizer = SpeechRecognizer.createSpeechRecognizer(this)
         speechRecognizer?.setRecognitionListener(object : RecognitionListener {
             override fun onReadyForSpeech(p: Bundle?) { isListening = true; runOnUiThread { webView.evaluateJavascript("window.setHoloStatus('Listening','listening')", null) } }
@@ -172,26 +181,30 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                 isListening = false
                 runOnUiThread { webView.evaluateJavascript("window.setHoloStatus('Listening','')", null) }
                 if (wakeModeActive && !isSpeakingNow && e != SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS) {
-                    val delay = if (e == SpeechRecognizer.ERROR_RECOGNIZER_BUSY || e == SpeechRecognizer.ERROR_AUDIO) 2000L else 700L
+                    if (e == SpeechRecognizer.ERROR_CLIENT || e == SpeechRecognizer.ERROR_RECOGNIZER_BUSY) {
+                        runOnUiThread { setupSpeechRecognizer() }
+                    }
+                    val delay = if (e == SpeechRecognizer.ERROR_RECOGNIZER_BUSY || e == SpeechRecognizer.ERROR_AUDIO) 1500L else 500L
                     Handler(Looper.getMainLooper()).postDelayed({ if (wakeModeActive && !isSpeakingNow && !isListening) startMicNow() }, delay)
                 }
             }
             override fun onResults(res: Bundle?) {
                 isListening = false
-                val spoken = res?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull() ?: ""
+                val list = res?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION) ?: arrayListOf()
+                val spoken = list.firstOrNull() ?: ""
                 if (wakeModeActive && !inWakeCmdWindow) {
-                    val low = spoken.lowercase()
-                    val woke = listOf("maya", "maiya", "mayaa", "meya", "مایا", "مايا").any { low.contains(it) }
-                    if (woke) {
-                        val rest = spoken.replace(Regex("(?i)(hey|ok|hello|hi)?\\s*(maya|maiya|mayaa|meya|مایا|مايا)[,\\s]*"), "").trim()
+                    val matched = list.firstOrNull { isWakeWord(it) }
+                    if (matched != null) {
+                        try { android.media.ToneGenerator(AudioManager.STREAM_MUSIC, 85).startTone(android.media.ToneGenerator.TONE_PROP_BEEP, 130) } catch (_: Throwable) {}
+                        val rest = matched.replace(Regex("(?i)(hey|ok|hello|hi)?\\s*(maya|maiya|mayaa|meya|maia|miya|مایا|مایہ|مايا|میاں|مای)[,\\s]*"), "").trim()
                         if (rest.length >= 2) {
                             runOnUiThread { webView.evaluateJavascript("window.onVoiceResult(${JSONObject.quote(rest)})", null) }
                         } else {
                             inWakeCmdWindow = true
-                            Thread { speakSmart("Ji Usama, bolo!", "جی اسامہ، بولو!", "ur", "", "", true, true) }.start()
+                            Thread { speakSmart("Ji Usama, bolo!", "جی اسامہ، بولو!", "ur", savedVKey, savedVId, true, true) }.start()
                         }
                     } else {
-                        Handler(Looper.getMainLooper()).postDelayed({ if (wakeModeActive && !isSpeakingNow && !isListening) startMicNow() }, 650)
+                        Handler(Looper.getMainLooper()).postDelayed({ if (wakeModeActive && !isSpeakingNow && !isListening) startMicNow() }, 450)
                     }
                 } else {
                     inWakeCmdWindow = false
@@ -206,9 +219,15 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     private fun startMicNow() {
         runOnUiThread {
             try {
-                if (isSpeakingNow) return@runOnUiThread
+                if (isSpeakingNow || isListening) return@runOnUiThread
                 if (speechRecognizer == null) setupSpeechRecognizer()
-                val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply { putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM); putExtra(RecognizerIntent.EXTRA_LANGUAGE, "ur-PK") }
+                val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                    putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                    putExtra(RecognizerIntent.EXTRA_LANGUAGE, "ur-PK")
+                    putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 5)
+                    putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 800L)
+                    putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 800L)
+                }
                 speechRecognizer?.startListening(intent)
             } catch (_: Throwable) {}
         }
@@ -287,7 +306,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             } catch (_: Throwable) { isSpeakingNow = false }
         }
     }
-    override fun onDestroy() { wakeModeActive = false; try { speechRecognizer?.destroy() } catch (_: Throwable) {}; stopAudioInternal(); try { tts?.shutdown() } catch (_: Throwable) {}; super.onDestroy() }
+    override fun onDestroy() { wakeModeActive = false; try { if (wakeLock?.isHeld == true) wakeLock?.release() } catch (_: Throwable) {}; try { speechRecognizer?.destroy() } catch (_: Throwable) {}; stopAudioInternal(); try { tts?.shutdown() } catch (_: Throwable) {}; super.onDestroy() }
     inner class MayaBridge {
         @JavascriptInterface fun refreshTelemetry() = pushTelemetry()
         @JavascriptInterface fun pickAvatar() { runOnUiThread { try { imgLauncher.launch("image/*") } catch (_: Throwable) {} } }
@@ -295,12 +314,19 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         @JavascriptInterface fun clearHistory() { synchronized(chatHistory) { chatHistory.clear() } }
         @JavascriptInterface fun toggleListening() { inWakeCmdWindow = true; if (isListening) runOnUiThread { try { speechRecognizer?.stopListening() } catch (_: Throwable) {}; isListening = false } else startMicNow() }
         @JavascriptInterface fun testVoice(vKey: String, vId: String) { Thread { speakSmart("Assalam o Alaikum Usama, meri aawaz bilkul theek aa rahi hai!", "السلام علیکم اسامہ، میری آواز بالکل ٹھیک آ رہی ہے!", "ur", vKey, vId, true, false) }.start() }
-        @JavascriptInterface fun setWakeMode(on: Boolean) {
+        @JavascriptInterface fun setWakeMode(on: Boolean, vKey: String, vId: String) {
+            savedVKey = vKey; savedVId = vId
             wakeModeActive = on; inWakeCmdWindow = false
             if (on) {
+                try {
+                    val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
+                    if (wakeLock == null) wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "Maya:WakeLock")
+                    if (wakeLock?.isHeld == false) wakeLock?.acquire(60 * 60 * 1000L)
+                } catch (_: Throwable) {}
                 try { ContextCompat.startForegroundService(this@MainActivity, Intent(this@MainActivity, MayaVoiceService::class.java)) } catch (_: Throwable) {}
                 startMicNow()
             } else {
+                try { if (wakeLock?.isHeld == true) wakeLock?.release() } catch (_: Throwable) {}
                 try { startService(Intent(this@MainActivity, MayaVoiceService::class.java).setAction("STOP")) } catch (_: Throwable) {}
                 runOnUiThread { try { speechRecognizer?.cancel(); isListening = false } catch (_: Throwable) {} }
             }
@@ -321,7 +347,9 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                 try {
                     val st = JSONObject(stateJson); val c = st.getJSONObject("charCfg"); val memArr = st.getJSONArray("memories"); val sk = st.getJSONObject("skills")
                     val aware = st.optBoolean("awarenessOn", true); val useCam = st.optBoolean("camOn", false) && aware; val voiceOn = st.optBoolean("voiceOn", true); val autoTalk = st.optBoolean("autoTalkOn", false)
-                    val photoB64 = if (useCam) captureFrontCameraBase64() else null
+                    savedVKey = vKey; savedVId = vId
+                    val needsCam = isPro || Regex("(?i)(dekho|dekh|cam|chehra|face|look|see|kya hai|lag raha|lag rahi|photo|video|haath|dikhao)").containsMatchIn(userText)
+                    val photoB64 = if (useCam && needsCam) captureFrontCameraBase64() else null
                     val bat = (getSystemService(Context.BATTERY_SERVICE) as BatteryManager).getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
                     val memStr = (0 until memArr.length()).joinToString("\n") { "- ${memArr.getString(it)}" }
                     val sysPrompt = "You are MAYA (age ${c.optString("age","21")}), ${c.optString("userName","Usama")}'s warm, loving AI companion inside his phone. ${c.optString("custom","")}. Awareness(${if(aware)"ON" else "OFF"}): Time=${Date()}, Weather=$cachedWeather, Bat=${bat}%. Memories:\n$memStr\nActions:\n- PLAY_YOUTUBE: target=exact song/video name (when user wants to listen/watch on YouTube)\n- OPEN_MAP: target=place/city/address name (when user wants to go somewhere or find location)\n- CALL: target=contact name or phone number\n- OPEN_APP: target=app name\n- TORCH_ON / TORCH_OFF / WIFI_SETTINGS / NONE\nReturn ONLY JSON: {\"action\":\"PLAY_YOUTUBE\"|\"OPEN_MAP\"|\"CALL\"|\"OPEN_APP\"|\"TORCH_ON\"|\"TORCH_OFF\"|\"WIFI_SETTINGS\"|\"NONE\",\"target\":\"\",\"display_reply\":\"short warm Roman Urdu\",\"voice_lang\":\"ur\"|\"en\",\"voice_text\":\"clean Urdu script or English\",\"new_memory\":\"\",\"delete_memory\":\"\",\"save_note\":\"\",\"add_todo\":\"\"}"
@@ -341,7 +369,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                         executeMobileAction(act, tgt)
                     }
 
-                    synchronized(chatHistory) { if (!isPro) chatHistory.add(JSONObject().put("role", "user").put("parts", JSONArray().put(JSONObject().put("text", userText)))); chatHistory.add(JSONObject().put("role", "model").put("parts", JSONArray().put(JSONObject().put("text", reply)))); while (chatHistory.size > 16) chatHistory.removeAt(0) }
+                    synchronized(chatHistory) { if (!isPro) chatHistory.add(JSONObject().put("role", "user").put("parts", JSONArray().put(JSONObject().put("text", userText)))); chatHistory.add(JSONObject().put("role", "model").put("parts", JSONArray().put(JSONObject().put("text", reply)))); while (chatHistory.size > 8) chatHistory.removeAt(0) }
                     runOnUiThread { webView.evaluateJavascript("window.onMayaReply(${JSONObject.quote(reply)},${JSONObject.quote(res.optString("new_memory",""))},${JSONObject.quote(res.optString("delete_memory",""))},${JSONObject.quote(res.optString("save_note",""))},${JSONObject.quote(res.optString("add_todo",""))})", null) }
                     speakSmart(reply, vText, vLang, vKey, vId, voiceOn, autoTalk && act == "NONE")
                 } catch (e: Exception) { runOnUiThread { webView.evaluateJavascript("window.setHoloStatus('Listening','')", null); webView.evaluateJavascript("window.onMayaReply(${JSONObject.quote("Masla aa gaya: ${e.message}")},'','','','')", null) } }
@@ -385,7 +413,11 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             val models = listOf("gemini-3.5-flash-lite", "gemini-3.8-flash", "gemini-3.1-flash-lite"); var lastErr = "API Error"
             for (model in models) {
                 try {
-                    val conn = (URL("https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent").openConnection() as HttpURLConnection).apply { requestMethod = "POST"; setRequestProperty("Content-Type", "application/json"); setRequestProperty("x-goog-api-key", gKey); doOutput = true; connectTimeout = 20000; readTimeout = 45000 }
+                    val tLvl = if (model.contains("lite")) "minimal" else "low"
+                    payload.optJSONObject("generationConfig")?.put("thinkingConfig", JSONObject().put("thinkingLevel", tLvl))
+                    val conn = (URL("https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent").openConnection() as HttpURLConnection).apply {
+                        requestMethod = "POST"; setRequestProperty("Content-Type", "application/json"); setRequestProperty("x-goog-api-key", gKey); doOutput = true; connectTimeout = 8000; readTimeout = 15000
+                    }
                     OutputStreamWriter(conn.outputStream).use { it.write(payload.toString()) }
                     val code = conn.responseCode; val resp = BufferedReader(InputStreamReader(if (code in 200..299) conn.inputStream else conn.errorStream)).use { it.readText() }
                     val root = JSONObject(resp)
