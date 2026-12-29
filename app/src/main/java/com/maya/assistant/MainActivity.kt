@@ -7,7 +7,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
-import android.hardware.camera2.CameraManager
+import android.hardware.camera2.*
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.net.Uri
