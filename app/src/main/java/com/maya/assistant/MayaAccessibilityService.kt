@@ -6,6 +6,8 @@ import android.content.Intent
 import android.graphics.Path
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 
@@ -20,6 +22,17 @@ class MayaAccessibilityService : AccessibilityService() {
     fun doGlobal(action: Int): Boolean = performGlobalAction(action)
     fun lockNow(): Boolean = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) performGlobalAction(GLOBAL_ACTION_LOCK_SCREEN) else false
     fun shotNow(): Boolean = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) performGlobalAction(GLOBAL_ACTION_TAKE_SCREENSHOT) else false
+
+    fun closeApp() {
+        val h = Handler(Looper.getMainLooper())
+        h.post { performGlobalAction(GLOBAL_ACTION_RECENTS) }
+        h.postDelayed({
+            val dm = resources.displayMetrics
+            val path = Path().apply { moveTo(dm.widthPixels / 2f, dm.heightPixels * 0.58f); lineTo(dm.widthPixels / 2f, dm.heightPixels * 0.12f) }
+            dispatchGesture(GestureDescription.Builder().addStroke(GestureDescription.StrokeDescription(path, 0, 220)).build(), null, null)
+        }, 450)
+        h.postDelayed({ performGlobalAction(GLOBAL_ACTION_HOME) }, 950)
+    }
 
     fun scroll(down: Boolean): Boolean {
         val dm = resources.displayMetrics
