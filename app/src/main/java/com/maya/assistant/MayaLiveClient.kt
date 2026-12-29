@@ -8,6 +8,7 @@ import android.media.*
 import android.media.audiofx.AcousticEchoCanceler
 import android.media.audiofx.AutomaticGainControl
 import android.media.audiofx.NoiseSuppressor
+import android.os.Handler
 import android.util.Base64
 import androidx.core.content.ContextCompat
 import okhttp3.*
@@ -30,36 +31,50 @@ class MayaLiveClient(
     private var audioTrack: AudioTrack? = null
     private val running = AtomicBoolean(false)
     private val setupReady = AtomicBoolean(false)
+    private var manualStop = false
+    private var reconnectTries = 0
+    private var lastKey = ""; private var lastSys = ""; private var lastGreet = ""
     @Volatile var muted = false
     private val playQueue = LinkedBlockingQueue<ByteArray>()
-    private var inTextBuf = StringBuilder()
-    private var outTextBuf = StringBuilder()
+    private var inBuf = StringBuilder()
+    private var outBuf = StringBuilder()
 
-    fun start(apiKey: String, sysPrompt: String) {
-        stop()
-        running.set(true)
-        setupReady.set(false)
-        onStatus("Connecting Live...", "")
+    fun isRunning() = running.get()
+
+    fun start(apiKey: String, sysPrompt: String, greetPrompt: String) {
+        if (running.get()) return
+        manualStop = false; reconnectTries = 0
+        lastKey = apiKey; lastSys = sysPrompt; lastGreet = greetPrompt
+        connectInternal(apiKey, sysPrompt, greetPrompt)
+    }
+
+    private fun connectInternal(apiKey: String, sysPrompt: String, greetPrompt: String) {
+        running.set(true); setupReady.set(false)
+        onStatus("Connecting...", "thinking")
 
         try {
             val am = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
-            am.mode = AudioManager.MODE_IN_COMMUNICATION
-            am.isSpeakerphoneOn = true
+            am.mode = AudioManager.MODE_IN_COMMUNICATION; am.isSpeakerphoneOn = true
         } catch (_: Throwable) {}
 
         initAudioTrack()
         startPlayThread()
 
-        val url = "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key=$apiKey"
-        val req = Request.Builder().url(url).build()
+        val url = "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent"
+        val req = Request.Builder().url(url).addHeader("x-goog-api-key", apiKey).build()
         ws = client.newWebSocket(req, object : WebSocketListener() {
             override fun onOpen(webSocket: WebSocket, response: Response) {
+                reconnectTries = 0
                 val tools = JSONArray().put(JSONObject().put("functionDeclarations", JSONArray()
+                    .put(fnDecl("web_search", "Search Google for live news, facts, prices, cricket, weather or latest internet info", "query"))
                     .put(fnDecl("play_youtube", "Play a song or video on YouTube", "query"))
-                    .put(fnDecl("call_contact", "Call a person by contact name or phone number", "target"))
-                    .put(fnDecl("open_map", "Show location or navigation in Google Maps", "place"))
-                    .put(fnDecl("control_device", "Control phone: action OPEN_APP, TORCH_ON, TORCH_OFF, WIFI_SETTINGS", "action", "target"))
-                    .put(fnDecl("save_memory", "Save an important fact about Usama", "fact"))
+                    .put(fnDecl("call_contact", "Prepare a phone call to a contact name or phone number", "target"))
+                    .put(fnDecl("open_map", "Show location or directions in Google Maps", "place"))
+                    .put(fnDecl("control_device", "Control phone: OPEN_APP, TORCH_ON, TORCH_OFF, WIFI_SETTINGS", "action", "target"))
+                    .put(fnDecl("look_at_camera", "Capture front camera photo to see Usama or surroundings", "reason"))
+                    .put(fnDecl("save_memory", "Remember a personal preference or fact about Usama", "fact"))
+                    .put(fnDecl("save_note", "Save a note for Usama", "text"))
+                    .put(fnDecl("add_reminder", "Add a task or timed reminder (minutesFromNow optional integer string)", "task", "minutesFromNow"))
                 ))
                 val setup = JSONObject().put("setup", JSONObject()
                     .put("model", "models/gemini-live-1")
@@ -77,16 +92,28 @@ class MayaLiveClient(
             override fun onMessage(webSocket: WebSocket, text: String) = handleServerMsg(text)
             override fun onMessage(webSocket: WebSocket, bytes: ByteString) = handleServerMsg(bytes.utf8())
             override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
-                if (running.get()) {
-                    onTranscript("sys", "Live Error: ${t.message}")
-                    onStatus("Disconnected", "")
+                if (!manualStop && running.get()) {
+                    onTranscript("sys", "Live Reconnecting (${t.message})...")
+                    tryReconnect()
                 }
             }
             override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
-                if (running.get() && reason.isNotBlank()) onTranscript("sys", "Live Closed ($code): $reason")
-                onStatus("Ended", "")
+                if (!manualStop && running.get()) {
+                    if (reason.isNotBlank()) onTranscript("sys", "Live Closed ($code): $reason")
+                    tryReconnect()
+                } else { running.set(false); onStatus("Idle", "") }
             }
         })
+    }
+
+    private fun tryReconnect() {
+        stopAudioOnly()
+        running.set(false)
+        if (manualStop || reconnectTries >= 3 || lastKey.isBlank()) { onStatus("Offline", ""); return }
+        reconnectTries++
+        Handler(context.mainLooper).postDelayed({
+            if (!manualStop && !running.get()) connectInternal(lastKey, lastSys, "")
+        }, 2500L * reconnectTries)
     }
 
     private fun fnDecl(name: String, desc: String, vararg params: String): JSONObject {
@@ -111,18 +138,14 @@ class MayaLiveClient(
     private fun startPlayThread() {
         Thread {
             while (running.get()) {
-                try {
-                    val pcm = playQueue.poll(150, TimeUnit.MILLISECONDS) ?: continue
-                    audioTrack?.write(pcm, 0, pcm.size)
-                } catch (_: Throwable) {}
+                try { val pcm = playQueue.poll(150, TimeUnit.MILLISECONDS) ?: continue; audioTrack?.write(pcm, 0, pcm.size) } catch (_: Throwable) {}
             }
         }.start()
     }
     @SuppressLint("MissingPermission")
     private fun startMicStream() {
         if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-            onTranscript("sys", "Mic permission allow karein!")
-            return
+            onTranscript("sys", "Mic permission allow karein!"); return
         }
         Thread {
             try {
@@ -145,29 +168,26 @@ class MayaLiveClient(
                     val read = rec.read(buf, 0, buf.size)
                     if (read > 0 && setupReady.get() && !muted && (ws?.queueSize() ?: 0L) < 512000L) {
                         val b64 = Base64.encodeToString(buf, 0, read, Base64.NO_WRAP)
-                        val msg = JSONObject().put("realtimeInput", JSONObject().put("audio",
-                            JSONObject().put("data", b64).put("mimeType", "audio/pcm;rate=16000")))
-                        ws?.send(msg.toString())
+                        ws?.send(JSONObject().put("realtimeInput", JSONObject().put("audio",
+                            JSONObject().put("data", b64).put("mimeType", "audio/pcm;rate=16000"))).toString())
                     }
                 }
-            } catch (e: Throwable) {
-                if (running.get()) onTranscript("sys", "Mic Stream Err: ${e.message}")
-            }
+            } catch (e: Throwable) { if (running.get()) onTranscript("sys", "Mic Err: ${e.message}") }
         }.start()
+    }
+
+    fun sendText(txt: String) {
+        if (!running.get() || !setupReady.get()) return
+        onStatus("Thinking...", "thinking")
+        ws?.send(JSONObject().put("clientContent", JSONObject()
+            .put("turns", JSONArray().put(JSONObject().put("role", "user").put("parts", JSONArray().put(JSONObject().put("text", txt)))))
+            .put("turnComplete", true)).toString())
     }
 
     fun sendImageFrame(b64Jpeg: String) {
         if (!running.get() || !setupReady.get()) return
-        val msg = JSONObject().put("realtimeInput", JSONObject().put("video",
-            JSONObject().put("data", b64Jpeg).put("mimeType", "image/jpeg")))
-        ws?.send(msg.toString())
-    }
-
-    fun setSpeaker(on: Boolean) {
-        try {
-            val am = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
-            am.isSpeakerphoneOn = on
-        } catch (_: Throwable) {}
+        ws?.send(JSONObject().put("realtimeInput", JSONObject().put("video",
+            JSONObject().put("data", b64Jpeg).put("mimeType", "image/jpeg"))).toString())
     }
 
     private fun handleServerMsg(raw: String) {
@@ -176,14 +196,12 @@ class MayaLiveClient(
             if (root.has("setupComplete")) {
                 setupReady.set(true)
                 startMicStream()
-                val greet = JSONObject().put("clientContent", JSONObject()
-                    .put("turns", JSONArray().put(JSONObject().put("role", "user").put("parts", JSONArray().put(JSONObject().put("text", "Assalam-o-Alaikum Maya! Main live voice call par hoon, ab mujhse pyar aur natural lehje me baat karo.")))))
-                    .put("turnComplete", true))
-                ws?.send(greet.toString())
+                if (lastGreet.isNotBlank()) { sendText(lastGreet); lastGreet = "" }
                 return
             }
 
             root.optJSONObject("toolCall")?.optJSONArray("functionCalls")?.let { fcs ->
+                onStatus("Thinking...", "thinking")
                 val resps = JSONArray()
                 for (i in 0 until fcs.length()) {
                     val fc = fcs.getJSONObject(i)
@@ -197,56 +215,41 @@ class MayaLiveClient(
             if (sc.optBoolean("interrupted", false)) {
                 playQueue.clear()
                 try { audioTrack?.pause(); audioTrack?.flush(); audioTrack?.play() } catch (_: Throwable) {}
-                outTextBuf.clear()
-                onStatus("Listening", "listening")
+                outBuf.clear(); onStatus("Listening", "listening")
             }
 
-            sc.optJSONObject("inputTranscription")?.optString("text")?.takeIf { it.isNotEmpty() }?.let {
-                inTextBuf.append(it)
-            }
-            sc.optJSONObject("outputTranscription")?.optString("text")?.takeIf { it.isNotEmpty() }?.let {
-                outTextBuf.append(it)
-            }
+            sc.optJSONObject("inputTranscription")?.optString("text")?.takeIf { it.isNotEmpty() }?.let { inBuf.append(it) }
+            sc.optJSONObject("outputTranscription")?.optString("text")?.takeIf { it.isNotEmpty() }?.let { outBuf.append(it) }
 
             sc.optJSONObject("modelTurn")?.optJSONArray("parts")?.let { parts ->
-                if (inTextBuf.isNotEmpty()) {
-                    onTranscript("user", inTextBuf.toString().trim())
-                    inTextBuf.clear()
-                }
+                if (inBuf.isNotEmpty()) { onTranscript("user", inBuf.toString().trim()); inBuf.clear() }
                 for (i in 0 until parts.length()) {
                     val inl = parts.getJSONObject(i).optJSONObject("inlineData") ?: continue
                     if (inl.optString("mimeType").startsWith("audio/pcm")) {
-                        val pcm = Base64.decode(inl.optString("data"), Base64.DEFAULT)
                         onStatus("Speaking", "speaking")
-                        playQueue.offer(pcm)
+                        playQueue.offer(Base64.decode(inl.optString("data"), Base64.DEFAULT))
                     }
                 }
             }
 
             if (sc.optBoolean("turnComplete", false)) {
-                if (outTextBuf.isNotEmpty()) {
-                    onTranscript("maya", outTextBuf.toString().trim())
-                    outTextBuf.clear()
-                }
+                if (outBuf.isNotEmpty()) { onTranscript("maya", outBuf.toString().trim()); outBuf.clear() }
                 onStatus("Listening", "listening")
             }
         } catch (_: Throwable) {}
     }
 
-    fun stop() {
-        running.set(false)
-        setupReady.set(false)
+    private fun stopAudioOnly() {
         playQueue.clear()
-        try { ws?.close(1000, "Ended") } catch (_: Throwable) {}
-        ws = null
-        try { audioRecord?.stop(); audioRecord?.release() } catch (_: Throwable) {}
-        audioRecord = null
-        try { audioTrack?.pause(); audioTrack?.flush(); audioTrack?.stop(); audioTrack?.release() } catch (_: Throwable) {}
-        audioTrack = null
-        try {
-            val am = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
-            am.isSpeakerphoneOn = false
-            am.mode = AudioManager.MODE_NORMAL
-        } catch (_: Throwable) {}
+        try { audioRecord?.stop(); audioRecord?.release() } catch (_: Throwable) {}; audioRecord = null
+        try { audioTrack?.pause(); audioTrack?.flush(); audioTrack?.stop(); audioTrack?.release() } catch (_: Throwable) {}; audioTrack = null
+        try { val am = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager; am.isSpeakerphoneOn = false; am.mode = AudioManager.MODE_NORMAL } catch (_: Throwable) {}
+    }
+
+    fun stop() {
+        manualStop = true; running.set(false); setupReady.set(false)
+        try { ws?.close(1000, "Ended") } catch (_: Throwable) {}; ws = null
+        stopAudioOnly()
+        onStatus("Idle", "")
     }
 }
