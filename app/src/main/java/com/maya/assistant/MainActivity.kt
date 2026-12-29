@@ -232,19 +232,22 @@ class MainActivity : AppCompatActivity() {
                                 runOnUiThread { webView.evaluateJavascript("window.onMayaEvent(${JSONObject.quote(role)},${JSONObject.quote(txt)})", null) }
                             },
                             onToolCall = { name, args ->
-                                runOnUiThread { webView.evaluateJavascript("window.onMayaEvent('sys',${JSONObject.quote("⚙ $name")})", null) }
-                                when (name) {
+                                val out = when (name) {
                                     "web_search" -> callRestSearchOrChat(gKey, args.optString("query"), true)
-                                    "play_youtube" -> { executeMobileAction("PLAY_YOUTUBE", args.optString("query")); "Playing ${args.optString("query")} on YouTube" }
+                                    "play_youtube" -> executeMobileAction("PLAY_YOUTUBE", args.optString("query"))
                                     "call_contact" -> resolveAndCall(args.optString("target"))
-                                    "open_map" -> { executeMobileAction("OPEN_MAP", args.optString("place")); "Opened Google Maps for ${args.optString("place")}" }
-                                    "control_device" -> { executeMobileAction(args.optString("action"), args.optString("target")); "Done" }
+                                    "send_whatsapp" -> sendWhatsApp(args.optString("target"), args.optString("message"))
+                                    "set_alarm" -> setAlarmOrTimer(args.optString("mode"), args.optString("hour"), args.optString("minute"), args.optString("label"))
+                                    "open_map" -> executeMobileAction("OPEN_MAP", args.optString("place"))
+                                    "screen_control", "control_device" -> executeMobileAction(args.optString("action"), args.optString("target"))
                                     "look_at_camera" -> { val b = faceEngine?.latestB64; if (b != null) { liveClient?.sendImageFrame(b); "Camera image sent." } else "Camera is off" }
                                     "save_memory" -> { db.addMemory(args.optString("fact")); runOnUiThread { webView.evaluateJavascript("window.onMayaEvent('sys','🧠 Memory saved')", null) }; "Remembered" }
                                     "save_note" -> { db.addNote(args.optString("text")); runOnUiThread { webView.evaluateJavascript("window.onMayaEvent('sys','📝 Note saved')", null) }; "Saved note" }
                                     "add_reminder" -> { val t = args.optString("task"); val m = args.optString("minutesFromNow").toIntOrNull() ?: 0; addTodo(t, m); runOnUiThread { webView.evaluateJavascript("window.onMayaEvent('sys','⏰ Reminder set: $t')", null) }; "Reminder saved" }
-                                    else -> "OK"
+                                    else -> "Unknown tool"
                                 }
+                                runOnUiThread { webView.evaluateJavascript("window.onMayaEvent('sys',${JSONObject.quote("⚙ $name($args) -> $out")})", null) }
+                                out
                             }
                         )
                     }
@@ -297,34 +300,86 @@ class MainActivity : AppCompatActivity() {
             return "Partial match '$finalName' found; ask Usama to tap YES on screen to confirm call."
         }
 
-        private fun executeMobileAction(action: String, target: String) {
-            try {
+        private fun executeMobileAction(rawAction: String, target: String): String {
+            val action = rawAction.trim().uppercase()
+            val ctx: Context = MayaVoiceService.instance ?: this@MainActivity
+            return try {
+                val am = getSystemService(Context.AUDIO_SERVICE) as android.media.AudioManager
                 when (action) {
                     "PLAY_YOUTUBE" -> {
                         val q = target.replace("youtube", "", ignoreCase = true).trim().ifBlank { "trending song" }
                         var vid: String? = null
                         try {
-                            val c = (URL("https://www.youtube.com/results?search_query=${Uri.encode(q)}").openConnection() as HttpURLConnection).apply { setRequestProperty("User-Agent", "Mozilla/5.0"); connectTimeout = 5000; readTimeout = 5000 }
+                            val c = (URL("https://www.youtube.com/results?search_query=${Uri.encode(q)}").openConnection() as HttpURLConnection).apply { setRequestProperty("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"); connectTimeout = 5000; readTimeout = 5000 }
                             val html = BufferedReader(InputStreamReader(c.inputStream)).use { it.readText() }
-                            vid = (Regex("\"videoRenderer\":\\{\"videoId\":\"([a-zA-Z0-9_-]{11})\"").find(html) ?: Regex("\"videoId\":\"([a-zA-Z0-9_-]{11})\"").find(html))?.groupValues?.get(1)
+                            vid = (Regex("\"videoRenderer\":\{\"videoId\":\"([a-zA-Z0-9_-]{11})\"").find(html) ?: Regex("\"videoId\":\"([a-zA-Z0-9_-]{11})\"").find(html))?.groupValues?.get(1)
                         } catch (_: Throwable) {}
                         if (vid != null) {
-                            try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.youtube.com/watch?v=$vid")).setPackage("com.google.android.youtube").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
-                            catch (_: Throwable) { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.youtube.com/watch?v=$vid")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                            try { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.youtube.com/watch?v=$vid")).setPackage("com.google.android.youtube").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                            catch (_: Throwable) { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.youtube.com/watch?v=$vid")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                            "Playing $q on YouTube"
                         } else {
-                            try { startActivity(Intent(Intent.ACTION_SEARCH).setPackage("com.google.android.youtube").putExtra(SearchManager.QUERY, q).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
-                            catch (_: Throwable) { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.youtube.com/results?search_query=${Uri.encode(q)}")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                            try { ctx.startActivity(Intent(Intent.ACTION_SEARCH).setPackage("com.google.android.youtube").putExtra(SearchManager.QUERY, q).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                            catch (_: Throwable) { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.youtube.com/results?search_query=${Uri.encode(q)}")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                            "Opened YouTube search for $q"
                         }
                     }
-                    "OPEN_MAP" -> if (target.isNotBlank()) {
-                        try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("geo:0,0?q=${Uri.encode(target)}")).setPackage("com.google.android.apps.maps").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
-                        catch (_: Throwable) { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.google.com/maps/search/?api=1&query=${Uri.encode(target)}")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                    "OPEN_MAP" -> {
+                        if (target.isBlank()) return "Specify place name"
+                        try { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("geo:0,0?q=${Uri.encode(target)}")).setPackage("com.google.android.apps.maps").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                        catch (_: Throwable) { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.google.com/maps/search/?api=1&query=${Uri.encode(target)}")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                        "Opened map for $target"
                     }
-                    "TORCH_ON", "TORCH_OFF" -> { val cm = getSystemService(Context.CAMERA_SERVICE) as CameraManager; for (id in cm.cameraIdList) { if (cm.getCameraCharacteristics(id).get(CameraCharacteristics.FLASH_INFO_AVAILABLE) == true) { cm.setTorchMode(id, action == "TORCH_ON"); break } } }
-                    "WIFI_SETTINGS" -> startActivity(Intent(Settings.ACTION_WIFI_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-                    "OPEN_APP" -> { val pm = packageManager; val apps = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) pm.getInstalledApplications(PackageManager.ApplicationInfoFlags.of(0)) else @Suppress("DEPRECATION") pm.getInstalledApplications(PackageManager.GET_META_DATA); for (app in apps) { if (pm.getApplicationLabel(app).toString().contains(target, ignoreCase = true)) { pm.getLaunchIntentForPackage(app.packageName)?.let { it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK); startActivity(it); return } } } }
+                    "TORCH_ON", "TORCH_OFF" -> { val cm = getSystemService(Context.CAMERA_SERVICE) as CameraManager; for (id in cm.cameraIdList) { if (cm.getCameraCharacteristics(id).get(CameraCharacteristics.FLASH_INFO_AVAILABLE) == true) { cm.setTorchMode(id, action == "TORCH_ON"); break } }; "Torch $action" }
+                    "WIFI_SETTINGS" -> { ctx.startActivity(Intent(Settings.ACTION_WIFI_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); "Opened Wi-Fi" }
+                    "BLUETOOTH_SETTINGS" -> { ctx.startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); "Opened Bluetooth" }
+                    "LOCATION_SETTINGS" -> { ctx.startActivity(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); "Opened Location" }
+                    "VOL_UP" -> { am.adjustStreamVolume(android.media.AudioManager.STREAM_MUSIC, android.media.AudioManager.ADJUST_RAISE, android.media.AudioManager.FLAG_SHOW_UI); "Volume raised" }
+                    "VOL_DOWN" -> { am.adjustStreamVolume(android.media.AudioManager.STREAM_MUSIC, android.media.AudioManager.ADJUST_LOWER, android.media.AudioManager.FLAG_SHOW_UI); "Volume lowered" }
+                    "VOL_MUTE" -> { am.adjustStreamVolume(android.media.AudioManager.STREAM_MUSIC, android.media.AudioManager.ADJUST_MUTE, android.media.AudioManager.FLAG_SHOW_UI); "Volume muted" }
+                    "VOL_MAX" -> { am.setStreamVolume(android.media.AudioManager.STREAM_MUSIC, am.getStreamMaxVolume(android.media.AudioManager.STREAM_MUSIC), android.media.AudioManager.FLAG_SHOW_UI); "Volume max" }
+                    "BRIGHT_UP", "BRIGHT_DOWN" -> {
+                        if (!Settings.System.canWrite(this@MainActivity)) { ctx.startActivity(Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS, Uri.parse("package:$packageName")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); "Allow Modify System Settings first" }
+                        else { Settings.System.putInt(contentResolver, Settings.System.SCREEN_BRIGHTNESS_MODE, Settings.System.SCREEN_BRIGHTNESS_MODE_MANUAL); val cur = Settings.System.getInt(contentResolver, Settings.System.SCREEN_BRIGHTNESS, 128); Settings.System.putInt(contentResolver, Settings.System.SCREEN_BRIGHTNESS, (if (action == "BRIGHT_UP") cur + 55 else cur - 55).coerceIn(15, 255)); "Brightness updated" }
+                    }
+                    "GO_HOME", "HOME", "HOME_SCREEN" -> {
+                        val acc = MayaAccessibilityService.instance
+                        if (acc != null) { runOnUiThread { acc.doGlobal(AccessibilityService.GLOBAL_ACTION_HOME) }; "Went to Home Screen" }
+                        else { ctx.startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); "Went Home via Launcher" }
+                    }
+                    "RETURN_MAYA", "OPEN_MAYA" -> {
+                        if (!Settings.canDrawOverlays(this@MainActivity)) { "Display over other apps is OFF" }
+                        else { runOnUiThread { ctx.startActivity(Intent(this@MainActivity, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or Intent.FLAG_ACTIVITY_SINGLE_TOP)) }; "Returned to MAYA" }
+                    }
+                    "CLOSE_APP", "CLOSE" -> {
+                        val acc = MayaAccessibilityService.instance
+                        if (acc == null) { ctx.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); "Accessibility is OFF - ask Usama to enable it" }
+                        else if (target.contains("maya", true)) { runOnUiThread { acc.doGlobal(AccessibilityService.GLOBAL_ACTION_HOME) }; "Minimized MAYA" }
+                        else { acc.closeApp(); "Closed current app and went Home" }
+                    }
+                    "BACK", "GO_BACK" -> { val acc = MayaAccessibilityService.instance ?: return "Accessibility is OFF"; runOnUiThread { acc.doGlobal(AccessibilityService.GLOBAL_ACTION_BACK) }; "Pressed Back" }
+                    "RECENTS" -> { val acc = MayaAccessibilityService.instance ?: return "Accessibility is OFF"; runOnUiThread { acc.doGlobal(AccessibilityService.GLOBAL_ACTION_RECENTS) }; "Opened Recents" }
+                    "NOTIFICATIONS" -> { val acc = MayaAccessibilityService.instance ?: return "Accessibility is OFF"; runOnUiThread { acc.doGlobal(AccessibilityService.GLOBAL_ACTION_NOTIFICATIONS) }; "Opened Notifications" }
+                    "LOCK_SCREEN" -> { val acc = MayaAccessibilityService.instance ?: return "Accessibility is OFF"; runOnUiThread { acc.lockNow() }; "Locked Screen" }
+                    "SCREENSHOT" -> { val acc = MayaAccessibilityService.instance ?: return "Accessibility is OFF"; runOnUiThread { acc.shotNow() }; "Screenshot taken" }
+                    "SCROLL_DOWN" -> { val acc = MayaAccessibilityService.instance ?: return "Accessibility is OFF"; runOnUiThread { acc.scroll(true) }; "Scrolled down" }
+                    "SCROLL_UP" -> { val acc = MayaAccessibilityService.instance ?: return "Accessibility is OFF"; runOnUiThread { acc.scroll(false) }; "Scrolled up" }
+                    "CLICK_TEXT" -> { val acc = MayaAccessibilityService.instance ?: return "Accessibility is OFF"; if (acc.clickText(target)) "Clicked $target" else "$target not found on screen" }
+                    "TYPE_TEXT" -> { val acc = MayaAccessibilityService.instance ?: return "Accessibility is OFF"; if (acc.typeText(target)) "Typed $target" else "No input box found" }
+                    "READ_SCREEN" -> MayaAccessibilityService.instance?.readScreen() ?: "Accessibility is OFF"
+                    "READ_NOTIFICATIONS" -> if (MayaNotificationService.instance == null) "Notification Access is OFF" else MayaNotificationService.recent.take(5).joinToString(" ; ").ifBlank { "No new notifications" }
+                    "OPEN_APP" -> {
+                        if (target.contains("maya", true)) { runOnUiThread { ctx.startActivity(Intent(this@MainActivity, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or Intent.FLAG_ACTIVITY_SINGLE_TOP)) }; "Returned to MAYA" }
+                        else {
+                            val pm = packageManager; val apps = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) pm.getInstalledApplications(PackageManager.ApplicationInfoFlags.of(0)) else @Suppress("DEPRECATION") pm.getInstalledApplications(PackageManager.GET_META_DATA)
+                            var opened = false
+                            for (app in apps) { if (pm.getApplicationLabel(app).toString().contains(target, ignoreCase = true)) { pm.getLaunchIntentForPackage(app.packageName)?.let { it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK); ctx.startActivity(it); opened = true }; break } }
+                            if (opened) "Opened $target" else "App $target not found"
+                        }
+                    }
+                    else -> "Unsupported action: $action"
                 }
-            } catch (_: Throwable) {}
+            } catch (e: Throwable) { "Action error: ${e.message}" }
         }
     }
 }
