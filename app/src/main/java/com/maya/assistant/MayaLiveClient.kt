@@ -72,7 +72,7 @@ class MayaLiveClient(
                     .put(fnDecl("send_whatsapp", "Open WhatsApp chat to a contact name or number with pre-filled message", "target", "message"))
                     .put(fnDecl("open_map", "Show location or directions in Google Maps", "place"))
                     .put(fnDecl("control_device", "Control phone: OPEN_APP, TORCH_ON, TORCH_OFF, WIFI_SETTINGS, BLUETOOTH_SETTINGS, LOCATION_SETTINGS, GO_HOME, RETURN_MAYA, VOL_UP, VOL_DOWN, VOL_MUTE, VOL_MAX, BRIGHT_UP, BRIGHT_DOWN", "action", "target"))
-                    .put(fnDecl("screen_control", "Screen actions: BACK, RECENTS, NOTIFICATIONS, LOCK_SCREEN, SCREENSHOT, SCROLL_DOWN, SCROLL_UP, CLICK_TEXT, READ_SCREEN, READ_NOTIFICATIONS", "action", "target"))
+                    .put(fnDecl("screen_control", "Screen actions: BACK, RECENTS, NOTIFICATIONS, LOCK_SCREEN, SCREENSHOT, SCROLL_DOWN, SCROLL_UP, CLICK_TEXT, READ_SCREEN, READ_NOTIFICATIONS, TYPE_TEXT", "action", "target"))
                     .put(fnDecl("set_alarm", "Set an alarm or timer: mode ALARM or TIMER, hour (0-23), minute (0-59), label", "mode", "hour", "minute", "label"))
                     .put(fnDecl("look_at_camera", "Capture front camera photo to see Usama or surroundings", "reason"))
                     .put(fnDecl("save_memory", "Remember a personal preference or fact about Usama", "fact"))

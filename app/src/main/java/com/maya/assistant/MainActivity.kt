@@ -168,6 +168,22 @@ class MainActivity : AppCompatActivity() {
             } catch (_: Throwable) {}
         }
         @JavascriptInterface fun runQuickAction(act: String, tgt: String) { Thread { executeMobileAction(act, tgt) }.start() }
+        @JavascriptInterface fun getPermissionsStatus(): String = JSONObject()
+            .put("acc", MayaAccessibilityService.instance != null)
+            .put("overlay", Settings.canDrawOverlays(this@MainActivity))
+            .put("notif", MayaNotificationService.instance != null)
+            .put("write", Settings.System.canWrite(this@MainActivity)).toString()
+        @JavascriptInterface fun openPermSettings(k: String) {
+            val act = when(k) {
+                "acc" -> Settings.ACTION_ACCESSIBILITY_SETTINGS
+                "overlay" -> Settings.ACTION_MANAGE_OVERLAY_PERMISSION
+                "notif" -> Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS
+                else -> Settings.ACTION_MANAGE_WRITE_SETTINGS
+            }
+            val it = Intent(act).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            if (k == "overlay" || k == "write") it.data = Uri.parse("package:$packageName")
+            try { startActivity(it) } catch (_: Throwable) { try { startActivity(Intent(act).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (_: Throwable) {} }
+        }
 
         @JavascriptInterface fun sendTypedText(txt: String) {
             db.addMessage("user", txt)
@@ -216,6 +232,7 @@ class MainActivity : AppCompatActivity() {
                                 runOnUiThread { webView.evaluateJavascript("window.onMayaEvent(${JSONObject.quote(role)},${JSONObject.quote(txt)})", null) }
                             },
                             onToolCall = { name, args ->
+                                runOnUiThread { webView.evaluateJavascript("window.onMayaEvent('sys',${JSONObject.quote("⚙ $name")})", null) }
                                 when (name) {
                                     "web_search" -> callRestSearchOrChat(gKey, args.optString("query"), true)
                                     "play_youtube" -> { executeMobileAction("PLAY_YOUTUBE", args.optString("query")); "Playing ${args.optString("query")} on YouTube" }

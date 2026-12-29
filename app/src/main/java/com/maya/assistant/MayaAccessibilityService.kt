@@ -5,6 +5,7 @@ import android.accessibilityservice.GestureDescription
 import android.content.Intent
 import android.graphics.Path
 import android.os.Build
+import android.os.Bundle
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 
@@ -17,7 +18,6 @@ class MayaAccessibilityService : AccessibilityService() {
     override fun onInterrupt() {}
 
     fun doGlobal(action: Int): Boolean = performGlobalAction(action)
-
     fun lockNow(): Boolean = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) performGlobalAction(GLOBAL_ACTION_LOCK_SCREEN) else false
     fun shotNow(): Boolean = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) performGlobalAction(GLOBAL_ACTION_TAKE_SCREENSHOT) else false
 
@@ -27,21 +27,40 @@ class MayaAccessibilityService : AccessibilityService() {
         val y1 = if (down) dm.heightPixels * 0.72f else dm.heightPixels * 0.30f
         val y2 = if (down) dm.heightPixels * 0.28f else dm.heightPixels * 0.75f
         val path = Path().apply { moveTo(x, y1); lineTo(x, y2) }
-        val gd = GestureDescription.Builder().addStroke(GestureDescription.StrokeDescription(path, 0, 320)).build()
-        return dispatchGesture(gd, null, null)
+        return dispatchGesture(GestureDescription.Builder().addStroke(GestureDescription.StrokeDescription(path, 0, 320)).build(), null, null)
     }
 
     fun clickText(target: String): Boolean {
         val root = rootInActiveWindow ?: return false
-        val nodes = root.findAccessibilityNodeInfosByText(target)
-        for (n in nodes) {
-            var cur: AccessibilityNodeInfo? = n
-            while (cur != null) {
-                if (cur.isClickable) { cur.performAction(AccessibilityNodeInfo.ACTION_CLICK); return true }
-                cur = cur.parent
+        val q = target.trim().lowercase(); if (q.isEmpty()) return false
+        fun findAndClick(n: AccessibilityNodeInfo?): Boolean {
+            if (n == null) return false
+            val t = n.text?.toString()?.lowercase() ?: ""
+            val d = n.contentDescription?.toString()?.lowercase() ?: ""
+            if (t.contains(q) || d.contains(q)) {
+                var cur: AccessibilityNodeInfo? = n
+                while (cur != null) {
+                    if (cur.isClickable) { cur.performAction(AccessibilityNodeInfo.ACTION_CLICK); return true }
+                    cur = cur.parent
+                }
             }
+            for (i in 0 until n.childCount) { if (findAndClick(n.getChild(i))) return true }
+            return false
         }
-        return false
+        return findAndClick(root)
+    }
+
+    fun typeText(txt: String): Boolean {
+        val root = rootInActiveWindow ?: return false
+        fun findEdit(n: AccessibilityNodeInfo?): AccessibilityNodeInfo? {
+            if (n == null) return null
+            if (n.isEditable || (n.className?.toString()?.contains("EditText") == true)) return n
+            for (i in 0 until n.childCount) { findEdit(n.getChild(i))?.let { return it } }
+            return null
+        }
+        val box = root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT) ?: findEdit(root) ?: return false
+        val args = Bundle().apply { putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, txt) }
+        return box.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)
     }
 
     fun readScreen(): String {
@@ -49,7 +68,8 @@ class MayaAccessibilityService : AccessibilityService() {
         val sb = StringBuilder()
         fun walk(n: AccessibilityNodeInfo?) {
             if (n == null || sb.length > 1100) return
-            n.text?.toString()?.trim()?.takeIf { it.isNotEmpty() }?.let { sb.append(it).append(" | ") }
+            val txt = n.text?.toString()?.trim() ?: n.contentDescription?.toString()?.trim() ?: ""
+            if (txt.isNotEmpty()) sb.append(txt).append(" | ")
             for (i in 0 until n.childCount) walk(n.getChild(i))
         }
         walk(root)

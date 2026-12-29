@@ -175,7 +175,7 @@
   <div class="modal" id="modalNotes"><div class="modal-box"><div class="m-hdr"><h3>📝 NOTES</h3><button class="del-x" data-close="modalNotes">✕</button></div><div style="display:flex;gap:6px;margin-bottom:8px;"><input class="m-in" id="newNoteIn" placeholder="Note likhein..." style="margin:0;"><button class="send-btn" id="btnAddNote">SAVE</button></div><div id="notesList"></div></div></div>
   <div class="modal" id="modalChr"><div class="modal-box"><div class="m-hdr"><h3>🎭 CHARACTER & FACE ID</h3><button class="del-x" data-close="modalChr">✕</button></div><input class="m-in" id="chrUser" value="Usama"><input class="m-in" id="chrAge" value="21"><textarea class="m-txt" id="chrCustom" rows="3"></textarea><button class="m-btn" id="btnSaveChr">SAVE CHARACTER</button><button class="m-btn" id="btnEnrollFace" style="background:linear-gradient(90deg,#9d4edd,#2d8cff);color:#fff;margin-top:8px;">📸 Enroll Usama Face (On-Device)</button><button class="m-btn" id="btnPickAv" style="background:#10253b;color:#00e5ff;border:1px solid #00e5ff;margin-top:8px;">🖼 Gallery Avatar Lagao</button><button class="m-btn" id="btnResetAv" style="background:none;color:#8ab;border:1px solid rgba(255,255,255,0.15);margin-top:6px;">↺ Default Hologram</button></div></div>
   <div class="modal" id="modalSet"><div class="modal-box"><div class="m-hdr"><h3>⚙ SECURE SETTINGS</h3><button class="del-x" data-close="modalSet">✕</button></div><label style="font-size:11px;color:#8ab;">Gemini API Key (Android Keystore me Encrypted save hogi):</label><input type="password" class="m-in" id="setGKey" placeholder="AIzaSy..."><label style="font-size:11px;color:#8ab;">Awareness Mode:</label><select class="m-sel" id="setAwareMode"><option value="full">Full (Face + Proactive Talk)</option><option value="quiet">Quiet (Wait for Usama)</option></select><button class="m-btn" id="btnSaveSet">SAVE & START LIVE</button></div></div>
-  <div class="modal" id="modalMobile"><div class="modal-box"><div class="m-hdr"><h3>📱 REAL PHONE CONTROLS</h3><button class="del-x" data-close="modalMobile">✕</button></div><button class="m-btn" id="mTorchBtn">🔦 Toggle Flashlight</button><button class="m-btn" id="mWifiBtn" style="margin-top:8px;">📶 Wi-Fi Settings</button><button class="m-btn" id="mYtBtn" style="margin-top:8px;">🎵 Play Song on YouTube</button></div></div>
+  <div class="modal" id="modalMobile"><div class="modal-box"><div class="m-hdr"><h3>📱 MOBILE ACCESS & PERMISSIONS</h3><button class="del-x" data-close="modalMobile">✕</button></div><div id="permBox" style="margin-bottom:10px;font-size:12px;"></div><p style="font-size:10.5px;color:#8ab;margin-bottom:8px;">Agar Accessibility gray/locked ho: Phone Settings → Apps → MAYA AI → Upar ⋮ → Allow restricted settings dabayein.</p><button class="m-btn" id="mTorchBtn">🔦 Toggle Flashlight</button><button class="m-btn" id="mWifiBtn" style="margin-top:8px;">📶 Wi-Fi Settings</button><button class="m-btn" id="mYtBtn" style="margin-top:8px;">🎵 Play Song on YouTube</button></div></div>
   <div class="modal" id="modalCallConfirm"><div class="modal-box"><div class="m-hdr"><h3>📞 CONFIRM CALL</h3><button class="del-x" data-close="modalCallConfirm">✕</button></div><p id="callConfTxt" style="font-size:13px;margin-bottom:12px;"></p><button class="m-btn" id="btnConfirmCall">YES, CALL NOW</button></div></div>
 <script>
   const hasNative = typeof MayaNative !== 'undefined';
@@ -266,7 +266,17 @@
   document.getElementById('nodeMem').onclick = () => { refreshDbViews(); document.getElementById('modalMem').style.display='flex'; };
   document.getElementById('cardTodo').onclick = () => { refreshDbViews(); document.getElementById('modalTodo').style.display='flex'; };
   document.getElementById('cardNotes').onclick = () => { refreshDbViews(); document.getElementById('modalNotes').style.display='flex'; };
-  document.getElementById('agMobile').onclick = () => { document.getElementById('modalMobile').style.display='flex'; };
+  function loadPermPanel() {
+    if (!hasNative) return;
+    const p = JSON.parse(MayaNative.getPermissionsStatus());
+    const row = (ok, lbl, key) => `<div class="list-row"><span>${ok?'✅':'❌'} ${lbl}</span><button class="sm-btn" onclick="MayaNative.openPermSettings('${key}')">${ok?'ON':'ENABLE'}</button></div>`;
+    document.getElementById('permBox').innerHTML =
+      row(p.acc, 'Accessibility (Scroll/Click/Back/Lock)', 'acc') +
+      row(p.overlay, 'Display Over Apps (Return/Float)', 'overlay') +
+      row(p.notif, 'Notification Access (Read Msg)', 'notif') +
+      row(p.write, 'Modify System (Brightness)', 'write');
+  }
+  document.getElementById('agMobile').onclick = () => { loadPermPanel(); document.getElementById('modalMobile').style.display='flex'; };
   document.getElementById('agBrief').onclick = () => { if(hasNative) MayaNative.sendTypedText('Mujhe aaj ki Daily Briefing do: weather, news summary aur mere pending tasks batao.'); };
 
   let torchSt = false;
