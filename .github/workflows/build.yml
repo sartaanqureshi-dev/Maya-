@@ -16,7 +16,7 @@ jobs:
         with:
           gradle-version: "8.11.1"
       - run: keytool -genkeypair -v -keystore app/maya-release.jks -alias maya -keyalg RSA -keysize 2048 -validity 10000 -storepass maya1234 -keypass maya1234 -dname "CN=Usama, OU=Maya, O=MayaAI, L=PK, S=PB, C=PK"
-      - run: gradle assembleRelease
+      - run: gradle assembleRelease --max-workers=2
       - uses: actions/upload-artifact@v4
         with:
           name: MAYA-AI-RELEASE
