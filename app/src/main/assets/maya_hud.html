@@ -181,160 +181,157 @@
   <div class="modal" id="modalCallConfirm"><div class="modal-box"><div class="m-hdr"><h3>📞 CONFIRM CALL</h3><button class="del-x" data-close="modalCallConfirm">✕</button></div><p id="callConfTxt" style="font-size:13px;margin-bottom:12px;"></p><button class="m-btn" id="btnConfirmCall">YES, CALL NOW</button></div></div>
 <script>
   const hasNative = typeof MayaNative !== 'undefined';
+  const $ = id => document.getElementById(id);
+  const on = (id, fn) => { const el = $(id); if (el) el.onclick = fn; };
+
   let awareMode = localStorage.getItem('maya_aware_mode') || 'full';
   let wakeWordOn = localStorage.getItem('maya_wake_on') === 'true';
-  let camOn = true, isMuted = false, callSecs = 0, pendingCallNum = '';
-  let charCfg = JSON.parse(localStorage.getItem('maya_char') || '{"userName":"Usama","age":"21","custom":"Hamesha warm, caring, intelligent Pakistani dost ki tarah chhote natural Roman Urdu aur English jumlon me baat karo."}');
+  let camOn = true, isMuted = false, callSecs = 0, pendingCallNum = '', torchSt = false;
+  let charCfg = {};
+  try { charCfg = JSON.parse(localStorage.getItem('maya_char') || '{}'); } catch(e) {}
+  if (!charCfg.userName) charCfg = { userName:'Usama', age:'21', custom:'Hamesha warm, caring Pakistani dost ki tarah Roman Urdu aur English mix me chhote natural jumlon me baat karo.' };
 
   function esc(s) { return String(s).replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m])); }
   function addLog(role, text) {
-    const log = document.getElementById('chatLog'), d = document.createElement('div'); d.className = 'msg ' + role;
-    d.innerHTML = `<b>${role==='user'?esc(charCfg.userName):role==='sys'?'SYS':'MAYA'}:</b> ` + esc(text).replace(/\n/g,'<br>');
+    const log = $('chatLog'); if (!log) return;
+    const d = document.createElement('div'); d.className = 'msg ' + role;
+    d.innerHTML = '<b>' + (role==='user'?esc(charCfg.userName):role==='sys'?'SYS':'MAYA') + ':</b> ' + esc(text).replace(/\n/g,'<br>');
     log.appendChild(d); log.scrollTop = log.scrollHeight;
   }
 
   window.setHoloStatus = function(txt, mode = '') {
-    const f = document.getElementById('dashHoloBox'); f.classList.remove('listening','thinking','speaking');
-    if (mode) f.classList.add(mode);
-    document.getElementById('callState').innerText = '• ' + txt;
-    document.getElementById('dashLiveTxt').innerText = txt;
+    const f = $('dashHoloBox'); if (f) { f.classList.remove('listening','thinking','speaking'); if (mode) f.classList.add(mode); }
+    if ($('callState')) $('callState').innerText = '• ' + txt;
+    if ($('dashLiveTxt')) $('dashLiveTxt').innerText = txt;
   };
-  window.onTelemetryUpdate = function(j) { try { const d = JSON.parse(j); document.getElementById('statTele').innerText = `🔋 ${d.battery}% | 📶 ${d.network} | 🌤 ${d.weather}`; } catch(e) {} };
+  window.onTelemetryUpdate = function(j) { try { const d = JSON.parse(j); if ($('statTele')) $('statTele').innerText = `🔋 ${d.battery}% | 📶 ${d.network} | 🌤 ${d.weather}`; } catch(e) {} };
   window.onFaceUpdate = function(state, smile) {
     const map = { 'OWNER_USAMA':'● Usama Verified', 'UNKNOWN_FACE':'👤 Unknown Person', 'FACE_UNENROLLED':'👤 Face Detected (Enroll)', 'NO_FACE':'👁 Looking for Usama', 'CAMERA_OFF':'📷 Camera Off', 'NO_PERMISSION':'📷 Cam Perm Needed' };
     let txt = map[state] || state;
     if (state === 'OWNER_USAMA' && smile > 0.75) txt += ' 😊';
-    document.getElementById('faceBadge').innerText = txt;
+    if ($('faceBadge')) $('faceBadge').innerText = txt;
   };
   window.onMayaEvent = function(role, text) {
     if (!text) return; addLog(role, text);
-    if (role === 'user') document.getElementById('callTranscript').innerText = '"' + text + '"';
-    else if (role === 'maya') document.getElementById('callTranscript').innerText = text;
+    if (role === 'user' && $('callTranscript')) $('callTranscript').innerText = '"' + text + '"';
+    else if (role === 'maya' && $('callTranscript')) $('callTranscript').innerText = text;
     refreshDbViews();
   };
   window.askCallConfirm = function(name, num) {
     pendingCallNum = num;
-    document.getElementById('callConfTxt').innerText = `Kya aap "${name}" (${num}) ko call lagana chahte hain?`;
-    document.getElementById('modalCallConfirm').style.display = 'flex';
+    if ($('callConfTxt')) $('callConfTxt').innerText = `Kya aap "${name}" (${num}) ko call lagana chahte hain?`;
+    if ($('modalCallConfirm')) $('modalCallConfirm').style.display = 'flex';
   };
-  document.getElementById('btnConfirmCall').onclick = () => {
-    document.getElementById('modalCallConfirm').style.display = 'none';
-    if (hasNative && pendingCallNum) MayaNative.confirmDial(pendingCallNum);
-  };
-
+  on('btnConfirmCall', () => { if ($('modalCallConfirm')) $('modalCallConfirm').style.display='none'; if (hasNative && pendingCallNum) MayaNative.confirmDial(pendingCallNum); });
   function refreshDbViews() {
     if (!hasNative) return;
     try {
-      const mems = JSON.parse(MayaNative.getMemoriesJson());
-      document.getElementById('memList').innerHTML = mems.map(m => `<div class="list-row"><span>${esc(m.fact)}</span><div style="display:flex;gap:4px;"><button class="sm-btn" onclick="edMem(${m.id},'${esc(m.fact).replace(/'/g,"")}')">✎</button><button class="del-x" onclick="rmMem(${m.id})">✕</button></div></div>`).join('');
+      const mems = JSON.parse(MayaNative.getMemoriesJson()); window._mems = mems;
+      if ($('memList')) $('memList').innerHTML = mems.map(m => `<div class="list-row"><span>${esc(m.fact)}</span><div style="display:flex;gap:4px;"><button class="sm-btn" onclick="edMem(${m.id})">✎</button><button class="del-x" onclick="rmMem(${m.id})">✕</button></div></div>`).join('');
       const tds = JSON.parse(MayaNative.getTodosJson());
-      document.getElementById('todoBadge').innerText = tds.filter(t=>!t.done).length;
-      document.getElementById('todoPreview').innerText = tds.length ? tds[0].task : 'Nothing for today';
-      document.getElementById('todoList').innerHTML = tds.map(t => `<div class="list-row"><span style="${t.done?'text-decoration:line-through;opacity:0.5':''}" onclick="tgTodo(${t.id})">${t.done?'☑':'☐'} ${esc(t.task)}</span><button class="del-x" onclick="rmTodo(${t.id})">✕</button></div>`).join('');
+      if ($('todoBadge')) $('todoBadge').innerText = tds.filter(t=>!t.done).length;
+      if ($('todoPreview')) $('todoPreview').innerText = tds.length ? tds[0].task : 'Nothing for today';
+      if ($('todoList')) $('todoList').innerHTML = tds.map(t => `<div class="list-row"><span style="${t.done?'text-decoration:line-through;opacity:0.5':''}" onclick="tgTodo(${t.id})">${t.done?'☑':'☐'} ${esc(t.task)}</span><button class="del-x" onclick="rmTodo(${t.id})">✕</button></div>`).join('');
       const nts = JSON.parse(MayaNative.getNotesJson());
-      document.getElementById('notePreview').innerText = nts.length ? nts[0].text : 'Your notebook';
-      document.getElementById('noteCount').innerText = nts.length + ' notes';
-      document.getElementById('notesList').innerHTML = nts.map(n => `<div class="list-row"><span>${esc(n.text)}</span><button class="del-x" onclick="rmNote(${n.id})">✕</button></div>`).join('');
+      if ($('notePreview')) $('notePreview').innerText = nts.length ? nts[0].text : 'Your notebook';
+      if ($('noteCount')) $('noteCount').innerText = nts.length + ' notes';
+      if ($('notesList')) $('notesList').innerHTML = nts.map(n => `<div class="list-row"><span>${esc(n.text)}</span><button class="del-x" onclick="rmNote(${n.id})">✕</button></div>`).join('');
     } catch(e) {}
   }
-  window.edMem = (id, old) => { const n = prompt('Edit memory:', old); if(n&&n.trim()){MayaNative.updateMemory(id,n.trim()); refreshDbViews();} };
-  window.rmMem = id => { MayaNative.deleteMemory(id); refreshDbViews(); };
-  window.tgTodo = id => { MayaNative.toggleTodo(id); refreshDbViews(); };
-  window.rmTodo = id => { MayaNative.deleteTodo(id); refreshDbViews(); };
-  window.rmNote = id => { MayaNative.deleteNote(id); refreshDbViews(); };
+  window.edMem = id => { const m = (window._mems||[]).find(x=>x.id===id); const n = prompt('Edit memory:', m?m.fact:''); if(n&&n.trim()&&hasNative){MayaNative.updateMemory(id,n.trim()); refreshDbViews();} };
+  window.rmMem = id => { if(hasNative){MayaNative.deleteMemory(id); refreshDbViews();} };
+  window.tgTodo = id => { if(hasNative){MayaNative.toggleTodo(id); refreshDbViews();} };
+  window.rmTodo = id => { if(hasNative){MayaNative.deleteTodo(id); refreshDbViews();} };
+  window.rmNote = id => { if(hasNative){MayaNative.deleteNote(id); refreshDbViews();} };
+
+  function loadPermPanel() {
+    if (!hasNative || !$('permBox')) return;
+    try {
+      const p = JSON.parse(MayaNative.getPermissionsStatus());
+      const row = (ok, lbl, key) => `<div class="list-row"><span>${ok?'✅':'❌'} ${lbl}</span><button class="sm-btn" onclick="MayaNative.openPermSettings('${key}')">${ok?'ON':'ENABLE'}</button></div>`;
+      $('permBox').innerHTML = row(p.acc,'Accessibility (Control)','acc') + row(p.overlay,'Display Over Apps','overlay') + row(p.notif,'Notifications','notif') + row(p.write,'Brightness','write');
+    } catch(e) {}
+  }
 
   window.tryAutoLive = function() {
     if (!hasNative) return;
     if (!MayaNative.hasGeminiKey()) {
-      document.getElementById('dashLiveTxt').innerText = 'Add API Key';
+      if ($('dashLiveTxt')) $('dashLiveTxt').innerText = 'Add API Key';
       addLog('sys', 'Shuru karne ke liye "⚙ SETTING" me apni Gemini API Key save karein.');
       return;
     }
-    if (awareMode === 'full') MayaNative.setVoiceLock(localStorage.getItem('maya_vlock') === 'true'); if (wakeWordOn) { document.getElementById('wakePill').classList.add('on'); MayaNative.setWakeMode(true, JSON.stringify({ charCfg, camOn })); } else { MayaNative.startLiveCall(JSON.stringify({ charCfg, camOn })); }
-    else document.getElementById('dashLiveTxt').innerText = 'Quiet Mode';
+    if (MayaNative.setVoiceLock) MayaNative.setVoiceLock(localStorage.getItem('maya_vlock') === 'true');
+    if (awareMode === 'full') {
+      if (wakeWordOn && MayaNative.setWakeMode) {
+        if ($('wakePill')) $('wakePill').classList.add('on');
+        MayaNative.setWakeMode(true, JSON.stringify({ charCfg, camOn }));
+      } else {
+        MayaNative.startLiveCall(JSON.stringify({ charCfg, camOn }));
+      }
+    } else if ($('dashLiveTxt')) $('dashLiveTxt').innerText = 'Quiet Mode';
   };
 
   function loadSavedHistory() {
-    if (!hasNative) return;
+    if (!hasNative || !$('chatLog')) return;
     try {
       const hist = JSON.parse(MayaNative.getRecentHistoryJson());
-      document.getElementById('chatLog').innerHTML = '';
-      hist.forEach(m => addLog(m.role, m.text));
+      $('chatLog').innerHTML = ''; hist.forEach(m => addLog(m.role, m.text));
     } catch(e) {}
   }
+  document.querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>{ const m=$(b.dataset.close); if(m) m.style.display='none'; });
+  on('nodeChr', () => { if($('chrUser')) $('chrUser').value=charCfg.userName; if($('chrAge')) $('chrAge').value=charCfg.age; if($('chrCustom')) $('chrCustom').value=charCfg.custom; $('modalChr').style.display='flex'; });
+  on('nodeSet', () => { if($('setGKey')) $('setGKey').value=''; if($('setAwareMode')) $('setAwareMode').value=awareMode; if($('chkVoiceLock')) $('chkVoiceLock').checked=localStorage.getItem('maya_vlock')==='true'; $('modalSet').style.display='flex'; });
+  on('nodeMem', () => { refreshDbViews(); $('modalMem').style.display='flex'; });
+  on('cardTodo', () => { refreshDbViews(); $('modalTodo').style.display='flex'; });
+  on('cardNotes', () => { refreshDbViews(); $('modalNotes').style.display='flex'; });
+  on('agMobile', () => { loadPermPanel(); $('modalMobile').style.display='flex'; });
+  on('agDoc', () => { if(hasNative && MayaNative.pickDocToRead) MayaNative.pickDocToRead(); });
+  on('agBrief', () => { if(hasNative) MayaNative.sendTypedText('web_search use karke aaj ki Pakistan aur World ki 3 taza khabrein, aaj ka weather, aur mere pending tasks ki Daily Briefing do.'); });
+  on('mTorchBtn', () => { torchSt=!torchSt; if(hasNative) MayaNative.runQuickAction('TORCH_'+(torchSt?'ON':'OFF'), ''); });
+  on('mWifiBtn', () => { if(hasNative) MayaNative.runQuickAction('WIFI_SETTINGS', ''); });
+  on('mYtBtn', () => { const q=prompt('Kaunsa song play karna hai?'); if(q&&hasNative) MayaNative.runQuickAction('PLAY_YOUTUBE', q); });
+  on('btnAddMem', () => { const i=$('newMemIn'); if(i&&i.value.trim()&&hasNative){MayaNative.addMemory(i.value.trim());i.value='';refreshDbViews();} });
+  on('btnAddTodo', () => { const i=$('newTodoIn'), m=$('newTodoMin'); if(i&&i.value.trim()&&hasNative){MayaNative.addTodo(i.value.trim(), parseInt((m&&m.value)||'0')||0);i.value='';if(m)m.value='';refreshDbViews();} });
+  on('btnAddNote', () => { const i=$('newNoteIn'); if(i&&i.value.trim()&&hasNative){MayaNative.addNote(i.value.trim());i.value='';refreshDbViews();} });
+  on('btnSaveChr', () => { charCfg={userName:($('chrUser')?$('chrUser').value.trim():'')||'Usama', age:($('chrAge')?$('chrAge').value.trim():'')||'21', custom:$('chrCustom')?$('chrCustom').value.trim():''}; localStorage.setItem('maya_char',JSON.stringify(charCfg)); $('modalChr').style.display='none'; });
+  on('btnEnrollFace', () => { $('modalChr').style.display='none'; if(hasNative) MayaNative.enrollOwnerFace(); });
+  on('btnEnrollVoice', () => { $('modalChr').style.display='none'; if(hasNative && MayaNative.enrollOwnerVoice) MayaNative.enrollOwnerVoice(); });
+  on('btnSaveSet', () => {
+    const k=$('setGKey')?$('setGKey').value.trim():'';
+    if($('chkVoiceLock')) { const vl=$('chkVoiceLock').checked; localStorage.setItem('maya_vlock',vl); if(hasNative&&MayaNative.setVoiceLock) MayaNative.setVoiceLock(vl); }
+    awareMode=$('setAwareMode')?$('setAwareMode').value:'full'; localStorage.setItem('maya_aware_mode',awareMode);
+    if(k&&hasNative) MayaNative.saveGeminiKey(k);
+    $('modalSet').style.display='none';
+    if(hasNative) { MayaNative.endLiveCall(); setTimeout(window.tryAutoLive, 350); }
+  });
+  on('btnLivePill', () => $('callScreen').classList.add('active'));
+  on('dashHoloBox', () => $('callScreen').classList.add('active'));
+  on('cEnd', () => $('callScreen').classList.remove('active'));
+  on('cMin', () => { if(hasNative) MayaNative.minimizeWithBubble(); });
+  on('btnMinTop', () => { if(hasNative) MayaNative.minimizeWithBubble(); });
+  function toggleMute() { isMuted=!isMuted; if($('cMuteCircle')) $('cMuteCircle').classList.toggle('on',isMuted); if($('btnMuteDash')) $('btnMuteDash').innerText=isMuted?'🔇':'🎙'; if(hasNative) MayaNative.setLiveMute(isMuted); }
+  on('cMute', toggleMute); on('btnMuteDash', toggleMute);
+  on('cCam', () => { if(hasNative) MayaNative.sendLiveCamSnap(); });
+  on('wakePill', () => { wakeWordOn=!wakeWordOn; localStorage.setItem('maya_wake_on',wakeWordOn); $('wakePill').classList.toggle('on',wakeWordOn); if(hasNative&&MayaNative.setWakeMode) MayaNative.setWakeMode(wakeWordOn, JSON.stringify({charCfg,camOn})); addLog('sys', wakeWordOn?'👂 Wake Mode ON: "Maya" bol kar active karein!':'👂 Always Live mode.'); });
+  on('camPill', () => { camOn=!camOn; $('camPill').classList.toggle('on',camOn); if(hasNative) MayaNative.setCameraActive(camOn); });
+  on('awarePill', () => { awareMode=awareMode==='full'?'quiet':'full'; localStorage.setItem('maya_aware_mode',awareMode); $('awarePill').classList.toggle('on',awareMode==='full'); if(hasNative){ if(awareMode==='full') window.tryAutoLive(); else MayaNative.endLiveCall(); } });
+  on('btnSend', () => { const i=$('cmdInput'), t=i?i.value.trim():''; if(!t) return; i.value=''; addLog('user',t); if(hasNative) MayaNative.sendTypedText(t); });
+  if($('cmdInput')) $('cmdInput').addEventListener('keypress', e => { if(e.key==='Enter' && $('btnSend')) $('btnSend').click(); });
+  on('btnNewChat', () => { if(hasNative) MayaNative.clearHistory(); if($('chatLog')) $('chatLog').innerHTML=''; });
 
-  document.querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>document.getElementById(b.dataset.close).style.display='none');
-  document.getElementById('nodeChr').onclick = () => { document.getElementById('chrUser').value=charCfg.userName; document.getElementById('chrAge').value=charCfg.age; document.getElementById('chrCustom').value=charCfg.custom; document.getElementById('modalChr').style.display='flex'; };
-  document.getElementById('nodeSet').onclick = () => { document.getElementById('setGKey').value=''; document.getElementById('setAwareMode').value=awareMode; document.getElementById('chkVoiceLock').checked = localStorage.getItem('maya_vlock') === 'true'; document.getElementById('modalSet').style.display='flex'; };
-  document.getElementById('nodeMem').onclick = () => { refreshDbViews(); document.getElementById('modalMem').style.display='flex'; };
-  document.getElementById('cardTodo').onclick = () => { refreshDbViews(); document.getElementById('modalTodo').style.display='flex'; };
-  document.getElementById('cardNotes').onclick = () => { refreshDbViews(); document.getElementById('modalNotes').style.display='flex'; };
-  function loadPermPanel() {
-    if (!hasNative) return;
-    const p = JSON.parse(MayaNative.getPermissionsStatus());
-    const row = (ok, lbl, key) => `<div class="list-row"><span>${ok?'✅':'❌'} ${lbl}</span><button class="sm-btn" onclick="MayaNative.openPermSettings('${key}')">${ok?'ON':'ENABLE'}</button></div>`;
-    document.getElementById('permBox').innerHTML =
-      row(p.acc, 'Accessibility (Scroll/Click/Back/Lock)', 'acc') +
-      row(p.overlay, 'Display Over Apps (Return/Float)', 'overlay') +
-      row(p.notif, 'Notification Access (Read Msg)', 'notif') +
-      row(p.write, 'Modify System (Brightness)', 'write');
-  }
-  document.getElementById('agMobile').onclick = () => { loadPermPanel(); document.getElementById('modalMobile').style.display='flex'; };
-  document.getElementById('agDoc').onclick = () => { if(hasNative) MayaNative.pickDocToRead(); };
-  document.getElementById('agBrief').onclick = () => { if(hasNative) MayaNative.sendTypedText('web_search use karke aaj ki Pakistan aur World ki 3 taza khabrein, aaj ka weather, aur mere pending tasks ki Daily Briefing do.'); };
-
-  let torchSt = false;
-  document.getElementById('mTorchBtn').onclick = () => { torchSt=!torchSt; if(hasNative) MayaNative.runQuickAction('TORCH_'+(torchSt?'ON':'OFF'), ''); };
-  document.getElementById('mWifiBtn').onclick = () => { if(hasNative) MayaNative.runQuickAction('WIFI_SETTINGS', ''); };
-  document.getElementById('mYtBtn').onclick = () => { const q=prompt('Kaunsa song play karna hai?'); if(q&&hasNative) MayaNative.runQuickAction('PLAY_YOUTUBE', q); };
-
-  document.getElementById('btnAddMem').onclick = () => { const i=document.getElementById('newMemIn'); if(i.value.trim()&&hasNative){MayaNative.addMemory(i.value.trim());i.value='';refreshDbViews();} };
-  document.getElementById('btnAddTodo').onclick = () => { const i=document.getElementById('newTodoIn'), m=document.getElementById('newTodoMin'); if(i.value.trim()&&hasNative){MayaNative.addTodo(i.value.trim(), parseInt(m.value||'0')||0);i.value='';m.value='';refreshDbViews();} };
-  document.getElementById('btnAddNote').onclick = () => { const i=document.getElementById('newNoteIn'); if(i.value.trim()&&hasNative){MayaNative.addNote(i.value.trim());i.value='';refreshDbViews();} };
-
-  document.getElementById('btnSaveChr').onclick = () => { charCfg={userName:document.getElementById('chrUser').value.trim()||'Usama', age:document.getElementById('chrAge').value.trim()||'21', custom:document.getElementById('chrCustom').value.trim()}; localStorage.setItem('maya_char',JSON.stringify(charCfg)); document.getElementById('modalChr').style.display='none'; };
-  document.getElementById('btnEnrollFace').onclick = () => { document.getElementById('modalChr').style.display='none'; if(hasNative) MayaNative.enrollOwnerFace(); };
-  document.getElementById('btnEnrollVoice').onclick = () => { document.getElementById('modalChr').style.display='none'; if(hasNative) MayaNative.enrollOwnerVoice(); };
-  document.getElementById('btnSaveSet').onclick = () => {
-    const k=document.getElementById('setGKey').value.trim();
-    const vl = document.getElementById('chkVoiceLock').checked; localStorage.setItem('maya_vlock', vl); if(hasNative) MayaNative.setVoiceLock(vl); awareMode=document.getElementById('setAwareMode').value; localStorage.setItem('maya_aware_mode', awareMode);
-    if (k && hasNative) MayaNative.saveGeminiKey(k);
-    document.getElementById('modalSet').style.display='none';
-    if (hasNative) { MayaNative.endLiveCall(); setTimeout(window.tryAutoLive, 350); }
-  };
-
-  document.getElementById('btnLivePill').onclick = () => document.getElementById('callScreen').classList.add('active');
-  document.getElementById('dashHoloBox').onclick = () => document.getElementById('callScreen').classList.add('active');
-  document.getElementById('cEnd').onclick = () => document.getElementById('callScreen').classList.remove('active');
-  document.getElementById('cMin').onclick = () => { if(hasNative) MayaNative.minimizeWithBubble(); };
-  document.getElementById('btnMinTop').onclick = () => { if(hasNative) MayaNative.minimizeWithBubble(); };
-  function toggleMute() { isMuted=!isMuted; document.getElementById('cMuteCircle').classList.toggle('on',isMuted); document.getElementById('btnMuteDash').innerText=isMuted?'🔇':'🎙'; if(hasNative) MayaNative.setLiveMute(isMuted); }
-  document.getElementById('cMute').onclick = toggleMute; document.getElementById('btnMuteDash').onclick = toggleMute;
-  document.getElementById('cCam').onclick = () => { if(hasNative) MayaNative.sendLiveCamSnap(); };
-  document.getElementById('wakePill').onclick = function() {
-    wakeWordOn = !wakeWordOn; localStorage.setItem('maya_wake_on', wakeWordOn); this.classList.toggle('on', wakeWordOn);
-    if (hasNative) { MayaNative.setWakeMode(wakeWordOn, JSON.stringify({ charCfg, camOn })); }
-    addLog('sys', wakeWordOn ? '👂 Wake Mode ON: Sirf "Maya" bolne par active hogi!' : '👂 Wake Mode OFF: Always Live mode.');
-  };
-  document.getElementById('camPill').onclick = function() { camOn=!camOn; this.classList.toggle('on',camOn); if(hasNative) MayaNative.setCameraActive(camOn); };
-  document.getElementById('awarePill').onclick = function() { awareMode=awareMode==='full'?'quiet':'full'; localStorage.setItem('maya_aware_mode',awareMode); this.classList.toggle('on',awareMode==='full'); if(hasNative){ if(awareMode==='full') window.tryAutoLive(); else MayaNative.endLiveCall(); } };
-  document.getElementById('btnSend').onclick = () => { const i=document.getElementById('cmdInput'), t=i.value.trim(); if(!t) return; i.value=''; addLog('user',t); if(hasNative) MayaNative.sendTypedText(t); };
-  document.getElementById('cmdInput').addEventListener('keypress', e => { if(e.key==='Enter') document.getElementById('btnSend').click(); });
-  document.getElementById('btnNewChat').onclick = () => { if(hasNative) MayaNative.clearHistory(); document.getElementById('chatLog').innerHTML=''; };
-
-  function applyAvatarImg(src) { const d=document.getElementById('dashImg'),c=document.getElementById('callImg'); if(src){d.src=src;d.style.display='block';c.src=src;c.style.display='block';}else{d.style.display='none';c.style.display='none';} }
-  window.setCustomAvatar = function(b64) { localStorage.setItem('maya_avatar_img',b64); applyAvatarImg(b64); document.getElementById('modalChr').style.display='none'; };
-  document.getElementById('btnPickAv').onclick = () => { if(hasNative) MayaNative.pickAvatar(); };
-  document.getElementById('btnResetAv').onclick = () => { localStorage.removeItem('maya_avatar_img'); applyAvatarImg(''); };
+  function applyAvatarImg(src) { const d=$('dashImg'),c=$('callImg'); if(src){if(d){d.src=src;d.style.display='block';}if(c){c.src=src;c.style.display='block';}}else{if(d)d.style.display='none';if(c)c.style.display='none';} }
+  window.setCustomAvatar = function(b64) { localStorage.setItem('maya_avatar_img',b64); applyAvatarImg(b64); if($('modalChr')) $('modalChr').style.display='none'; };
+  on('btnPickAv', () => { if(hasNative) MayaNative.pickAvatar(); });
+  on('btnResetAv', () => { localStorage.removeItem('maya_avatar_img'); applyAvatarImg(''); });
   applyAvatarImg(localStorage.getItem('maya_avatar_img')||'');
 
   function startStonicHologram(id) {
-    const cv=document.getElementById(id); if(!cv) return;
+    const cv=$(id); if(!cv) return;
     const ctx=cv.getContext('2d'), W=cv.width, H=cv.height, sc=W/200, pts=[];
     for(let i=0;i<160;i++) pts.push({bx:40+Math.random()*120, by:30+Math.random()*145, r:0.4+Math.random()*0.9, ph:Math.random()*6.28});
     let t=0;
     function draw() {
-      const box=document.getElementById('dashHoloBox'), sp=box.classList.contains('speaking'), th=box.classList.contains('thinking');
+      const box=$('dashHoloBox'), sp=box&&box.classList.contains('speaking'), th=box&&box.classList.contains('thinking');
       const hasCustom=!!localStorage.getItem('maya_avatar_img');
       t += sp?0.09:(th?0.06:0.025); ctx.clearRect(0,0,W,H); ctx.save(); ctx.scale(sc,sc); ctx.globalCompositeOperation='lighter';
       if(!hasCustom) {
@@ -351,9 +348,9 @@
     draw();
   }
   startStonicHologram('dashHolo'); startStonicHologram('callHolo');
-  if (wakeWordOn) document.getElementById('wakePill').classList.add('on');
+  if (wakeWordOn && $('wakePill')) $('wakePill').classList.add('on');
   loadSavedHistory(); refreshDbViews();
-  setInterval(()=>{ callSecs++; const m=String(Math.floor(callSecs/60)).padStart(2,'0'), s=String(callSecs%60).padStart(2,'0'); document.getElementById('callTimer').innerText=m+':'+s; },1000);
+  setInterval(()=>{ callSecs++; const m=String(Math.floor(callSecs/60)).padStart(2,'0'), s=String(callSecs%60).padStart(2,'0'); if($('callTimer')) $('callTimer').innerText=m+':'+s; },1000);
   if (hasNative) MayaNative.refreshTelemetry();
   setTimeout(window.tryAutoLive, 1100);
 </script>
