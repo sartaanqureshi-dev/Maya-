@@ -43,6 +43,7 @@ class MainActivity : AppCompatActivity() {
     private var faceEngine: MayaFaceEngine? = null
     private var cachedWeather = "PK 22°C"
     private var mutedFlag = false
+    private var voiceLockFlag = false
     private var lastOwnerGreetMs = 0L
 
     private val permLauncher = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { res ->
@@ -172,6 +173,22 @@ class MainActivity : AppCompatActivity() {
         @JavascriptInterface fun saveGeminiKey(k: String) { sec.saveSecret("gemini_key", k.trim()) }
         @JavascriptInterface fun pickDocToRead() { runOnUiThread { try { docLauncher.launch("image/*") } catch (_: Throwable) {} } }
         @JavascriptInterface fun pickAvatar() { runOnUiThread { try { imgLauncher.launch("image/*") } catch (_: Throwable) {} } }
+        @JavascriptInterface fun setVoiceLock(on: Boolean) { voiceLockFlag = on; liveClient?.ownerVoiceOnly = on }
+        @JavascriptInterface fun enrollOwnerVoice() {
+            Thread {
+                val wasRunning = liveClient?.isRunning() == true
+                liveClient?.stop()
+                runOnUiThread { webView.evaluateJavascript("window.onMayaEvent('sys','🎙 3 second tak saaf bolein: Assalam-o-Alaikum Maya, main Usama baat kar raha hoon...')", null) }
+                Thread.sleep(350)
+                val (ok, msg) = MayaVoicePrint(this@MainActivity).enrollFromMic()
+                if (ok) voiceLockFlag = true
+                runOnUiThread {
+                    if (ok) webView.evaluateJavascript("localStorage.setItem('maya_vlock','true')", null)
+                    webView.evaluateJavascript("window.onMayaEvent('sys',${JSONObject.quote(msg)})", null)
+                    if (wasRunning) webView.evaluateJavascript("window.tryAutoLive && window.tryAutoLive()", null)
+                }
+            }.start()
+        }
         @JavascriptInterface fun enrollOwnerFace() { faceEngine?.startEnrollment(); runOnUiThread { webView.evaluateJavascript("window.onMayaEvent('sys','📸 Camera ki taraf 2 second dekhein — Usama ka face enroll ho raha hai...')", null) } }
         @JavascriptInterface fun setCameraActive(on: Boolean) { runOnUiThread { if (on) faceEngine?.start(this@MainActivity) else faceEngine?.stop() } }
         @JavascriptInterface fun setLiveMute(m: Boolean) { mutedFlag = m; liveClient?.muted = m; MayaVoiceService.instance?.updateBubbleState(m, false) }
@@ -286,7 +303,7 @@ class MainActivity : AppCompatActivity() {
                     }
                     lastOwnerGreetMs = System.currentTimeMillis()
                     val greet = "Usama ne abhi MAYA app open ki hai. Pichli chat aur time ($cachedWeather) dekh kar ek naya, natural aur dil se nikla hua chhota greeting bolo (purana greeting repeat mat karna)."
-                    liveClient?.start(gKey, sys, greet)
+                    liveClient?.ownerVoiceOnly = voiceLockFlag; liveClient?.start(gKey, sys, greet)
                 } catch (e: Throwable) {
                     runOnUiThread { webView.evaluateJavascript("window.onMayaEvent('sys',${JSONObject.quote("Live Err: ${e.message}")})", null) }
                 }

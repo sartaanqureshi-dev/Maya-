@@ -15,6 +15,7 @@ import okhttp3.*
 import okio.ByteString
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.ByteArrayOutputStream
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
@@ -35,6 +36,8 @@ class MayaLiveClient(
     private var reconnectTries = 0
     private var lastKey = ""; private var lastSys = ""; private var lastGreet = ""
     @Volatile var muted = false
+    @Volatile var ownerVoiceOnly = false
+    private val voicePrint = MayaVoicePrint(context)
     private val playQueue = LinkedBlockingQueue<ByteArray>()
     private var inBuf = StringBuilder()
     private var outBuf = StringBuilder()
@@ -167,12 +170,45 @@ class MayaLiveClient(
                 rec.startRecording()
                 onStatus("Listening", "listening")
                 val buf = ByteArray(2048)
+                val ring = ByteArrayOutputStream()
+                var gateState = 0 // 0=IDLE, 1=COLLECT, 2=OPEN, 3=COOLDOWN
+                var gateMs = 0L
                 while (running.get()) {
                     val read = rec.read(buf, 0, buf.size)
                     if (read > 0 && setupReady.get() && !muted && (ws?.queueSize() ?: 0L) < 512000L) {
-                        val b64 = Base64.encodeToString(buf, 0, read, Base64.NO_WRAP)
-                        ws?.send(JSONObject().put("realtimeInput", JSONObject().put("audio",
-                            JSONObject().put("data", b64).put("mimeType", "audio/pcm;rate=16000"))).toString())
+                        val useLock = ownerVoiceOnly && voicePrint.hasEnrolled()
+                        if (!useLock) {
+                            val b64 = Base64.encodeToString(buf, 0, read, Base64.NO_WRAP)
+                            ws?.send(JSONObject().put("realtimeInput", JSONObject().put("audio", JSONObject().put("data", b64).put("mimeType", "audio/pcm;rate=16000"))).toString())
+                        } else {
+                            val now = System.currentTimeMillis()
+                            val rms = voicePrint.rmsEnergy(buf, read)
+                            when (gateState) {
+                                0 -> if (rms > 0.018f) { ring.reset(); ring.write(buf, 0, read); gateState = 1 }
+                                1 -> {
+                                    ring.write(buf, 0, read)
+                                    if (ring.size() >= 12288) {
+                                        val bytes = ring.toByteArray()
+                                        if (voicePrint.verify(bytes)) {
+                                            gateState = 2; gateMs = now
+                                            val b64 = Base64.encodeToString(bytes, Base64.NO_WRAP)
+                                            ws?.send(JSONObject().put("realtimeInput", JSONObject().put("audio", JSONObject().put("data", b64).put("mimeType", "audio/pcm;rate=16000"))).toString())
+                                        } else {
+                                            gateState = 3; gateMs = now
+                                            onStatus("Other Voice Ignored", "")
+                                        }
+                                        ring.reset()
+                                    }
+                                }
+                                2 -> {
+                                    val b64 = Base64.encodeToString(buf, 0, read, Base64.NO_WRAP)
+                                    ws?.send(JSONObject().put("realtimeInput", JSONObject().put("audio", JSONObject().put("data", b64).put("mimeType", "audio/pcm;rate=16000"))).toString())
+                                    if (rms > 0.015f) gateMs = now
+                                    else if (now - gateMs > 1600L) gateState = 0
+                                }
+                                3 -> if (now - gateMs > 1400L) { gateState = 0; onStatus("Listening", "listening") }
+                            }
+                        }
                     }
                 }
             } catch (e: Throwable) { if (running.get()) onTranscript("sys", "Mic Err: ${e.message}") }
