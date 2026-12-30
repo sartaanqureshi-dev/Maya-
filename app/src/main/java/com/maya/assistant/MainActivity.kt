@@ -18,6 +18,7 @@ import android.net.Uri
 import android.os.*
 import android.provider.ContactsContract
 import android.provider.Settings
+import android.speech.*
 import android.util.Base64
 import android.webkit.JavascriptInterface
 import android.webkit.WebView
@@ -44,6 +45,10 @@ class MainActivity : AppCompatActivity() {
     private var cachedWeather = "PK 22°C"
     private var mutedFlag = false
     private var voiceLockFlag = false
+    private var wakeWordFlag = false
+    private var isWaking = false
+    private var wakeRec: SpeechRecognizer? = null
+    private var lastStateJson = ""
     private var lastOwnerGreetMs = 0L
 
     private val permLauncher = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { res ->
@@ -133,8 +138,9 @@ class MainActivity : AppCompatActivity() {
         )
 
         MayaVoiceService.onBubbleTap = {
+            if (wakeWordFlag && liveClient?.isRunning() != true) { runOnUiThread { triggerWakeLive("") } } else {
             mutedFlag = !mutedFlag; liveClient?.muted = mutedFlag
-            MayaVoiceService.instance?.updateBubbleState(mutedFlag, false)
+            MayaVoiceService.instance?.updateBubbleState(mutedFlag, false) }
         }
         fetchLiveWeather()
         val perms = mutableListOf(Manifest.permission.RECORD_AUDIO, Manifest.permission.CAMERA, Manifest.permission.CALL_PHONE, Manifest.permission.READ_CONTACTS)
@@ -144,7 +150,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() { super.onResume(); if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) faceEngine?.start(this) }
     override fun onPause() { faceEngine?.stop(); super.onPause() }
-    override fun onDestroy() { faceEngine?.stop(); try { liveClient?.stop() } catch (_: Throwable) {}; super.onDestroy() }
+    override fun onDestroy() { wakeWordFlag = false; try { wakeRec?.destroy() } catch (_: Throwable) {}; faceEngine?.stop(); try { liveClient?.stop() } catch (_: Throwable) {}; super.onDestroy() }
 
     private fun fetchLiveWeather() {
         Thread {
@@ -167,6 +173,74 @@ class MainActivity : AppCompatActivity() {
             runOnUiThread { webView.evaluateJavascript("window.onTelemetryUpdate(${JSONObject.quote(payload)})", null) }
         } catch (_: Throwable) {}
     }
+    private fun isMayaWord(t: String): Boolean {
+        val l = t.lowercase()
+        return listOf("maya", "maiya", "mayaa", "meya", "maia", "miya", "مایا", "مایہ", "مايا", "میاں").any { l.contains(it) }
+    }
+
+    private fun startStandbyWake() {
+        wakeWordFlag = true; isWaking = false
+        liveClient?.stop()
+        try { ContextCompat.startForegroundService(this, Intent(this, MayaVoiceService::class.java)) } catch (_: Throwable) {}
+        runOnUiThread { webView.evaluateJavascript("window.setHoloStatus('Waiting for Maya','')", null) }
+        Handler(Looper.getMainLooper()).postDelayed({ listenForWakeWord() }, 300)
+    }
+
+    private fun listenForWakeWord() {
+        if (!wakeWordFlag || isWaking || liveClient?.isRunning() == true) return
+        runOnUiThread {
+            try {
+                if (!SpeechRecognizer.isRecognitionAvailable(this)) return@runOnUiThread
+                try { wakeRec?.destroy() } catch (_: Throwable) {}
+                wakeRec = SpeechRecognizer.createSpeechRecognizer(this)
+                wakeRec?.setRecognitionListener(object : RecognitionListener {
+                    override fun onReadyForSpeech(p: Bundle?) {}
+                    override fun onBeginningOfSpeech() {}
+                    override fun onRmsChanged(v: Float) {}
+                    override fun onBufferReceived(b: ByteArray?) {}
+                    override fun onEndOfSpeech() {}
+                    override fun onError(e: Int) {
+                        if (wakeWordFlag && !isWaking && liveClient?.isRunning() != true && e != SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS) {
+                            Handler(Looper.getMainLooper()).postDelayed({ listenForWakeWord() }, if (e == 8 || e == 5) 1400L else 550L)
+                        }
+                    }
+                    override fun onPartialResults(b: Bundle?) { checkWakeList(b?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)) }
+                    override fun onResults(b: Bundle?) {
+                        if (!checkWakeList(b?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)) && wakeWordFlag && !isWaking) {
+                            Handler(Looper.getMainLooper()).postDelayed({ listenForWakeWord() }, 400L)
+                        }
+                    }
+                    override fun onEvent(t: Int, p: Bundle?) {}
+                })
+                val it = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                    putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                    putExtra(RecognizerIntent.EXTRA_LANGUAGE, "en-IN")
+                    putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
+                    putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 5)
+                }
+                wakeRec?.startListening(it)
+            } catch (_: Throwable) {}
+        }
+    }
+
+    private fun checkWakeList(list: ArrayList<String>?): Boolean {
+        if (isWaking || list == null) return false
+        val hit = list.firstOrNull { isMayaWord(it) } ?: return false
+        val rest = hit.replace(Regex("(?i)(hey|ok|hello|hi)?\\s*(maya|maiya|mayaa|meya|maia|miya|مایا|مایہ|مايا|میاں)[,\\s]*"), "").trim()
+        triggerWakeLive(rest)
+        return true
+    }
+
+    private fun triggerWakeLive(cmd: String) {
+        if (isWaking) return; isWaking = true
+        try { android.media.ToneGenerator(android.media.AudioManager.STREAM_MUSIC, 85).startTone(android.media.ToneGenerator.TONE_PROP_BEEP, 130) } catch (_: Throwable) {}
+        try { wakeRec?.cancel(); wakeRec?.destroy() } catch (_: Throwable) {}; wakeRec = null
+        Handler(Looper.getMainLooper()).postDelayed({
+            val gKey = sec.getSecret("gemini_key")
+            if (gKey.isNotBlank()) MayaBridge().startLiveInternal(gKey, lastStateJson.ifBlank { "{\"charCfg\":{\"userName\":\"Usama\",\"age\":\"21\"},\"camOn\":true}" }, cmd)
+        }, 200)
+    }
+
     inner class MayaBridge {
         @JavascriptInterface fun refreshTelemetry() = pushTelemetry()
         @JavascriptInterface fun hasGeminiKey(): Boolean = sec.hasSecret("gemini_key")
@@ -238,7 +312,7 @@ class MainActivity : AppCompatActivity() {
         @JavascriptInterface fun sendTypedText(txt: String) {
             db.addMessage("user", txt)
             if (liveClient?.isRunning() == true) { Thread { liveClient?.sendText(txt) }.start(); return }
-            val gKey = sec.getSecret("gemini_key"); if (gKey.isBlank()) return
+            if (gKey.isBlank()) return
             Thread {
                 val ans = callRestSearchOrChat(gKey, txt, useSearch = true)
                 db.addMessage("maya", ans)
@@ -257,8 +331,17 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
+        @JavascriptInterface fun setWakeMode(on: Boolean, stJson: String) {
+            lastStateJson = stJson; wakeWordFlag = on
+            if (on) startStandbyWake()
+            else { try { wakeRec?.destroy() } catch (_: Throwable) {}; wakeRec = null; startLiveCall(stJson) }
+        }
         @JavascriptInterface fun startLiveCall(stateJson: String) {
-            val gKey = sec.getSecret("gemini_key"); if (gKey.isBlank()) return
+            lastStateJson = stateJson
+            startLiveInternal(sec.getSecret("gemini_key"), stateJson, "")
+        }
+        private fun startLiveInternal(gKey: String, stateJson: String, initialCmd: String) {
+            if (gKey.isBlank()) return
             if (ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) return
             if (liveClient?.isRunning() == true) return
             try { ContextCompat.startForegroundService(this@MainActivity, Intent(this@MainActivity, MayaVoiceService::class.java)) } catch (_: Throwable) {}
@@ -293,6 +376,7 @@ class MainActivity : AppCompatActivity() {
                                     "look_at_camera" -> { val b = faceEngine?.latestB64; if (b != null) { liveClient?.sendImageFrame(b); "Camera image sent." } else "Camera is off" }
                                     "save_memory" -> { db.addMemory(args.optString("fact")); runOnUiThread { webView.evaluateJavascript("window.onMayaEvent('sys','🧠 Memory saved')", null) }; "Remembered" }
                                     "save_note" -> { db.addNote(args.optString("text")); runOnUiThread { webView.evaluateJavascript("window.onMayaEvent('sys','📝 Note saved')", null) }; "Saved note" }
+                                    "go_to_sleep" -> { if (wakeWordFlag) Handler(Looper.getMainLooper()).postDelayed({ startStandbyWake() }, 1200); "Going to sleep" }
                                     "add_reminder" -> { val t = args.optString("task"); val m = args.optString("minutesFromNow").toIntOrNull() ?: 0; addTodo(t, m); runOnUiThread { webView.evaluateJavascript("window.onMayaEvent('sys','⏰ Reminder set: $t')", null) }; "Reminder saved" }
                                     else -> "Unknown tool"
                                 }
@@ -303,7 +387,11 @@ class MainActivity : AppCompatActivity() {
                     }
                     lastOwnerGreetMs = System.currentTimeMillis()
                     val greet = "Usama ne abhi MAYA app open ki hai. Pichli chat aur time ($cachedWeather) dekh kar ek naya, natural aur dil se nikla hua chhota greeting bolo (purana greeting repeat mat karna)."
-                    liveClient?.ownerVoiceOnly = voiceLockFlag; liveClient?.start(gKey, sys, greet)
+                    liveClient?.ownerVoiceOnly = voiceLockFlag
+                    liveClient?.autoSleepIdle = wakeWordFlag
+                    liveClient?.onAutoSleep = { if (wakeWordFlag) runOnUiThread { startStandbyWake() } }
+                    val finalGreet = if (initialCmd.isNotBlank()) initialCmd else greet
+                    liveClient?.start(gKey, sys, finalGreet)
                 } catch (e: Throwable) {
                     runOnUiThread { webView.evaluateJavascript("window.onMayaEvent('sys',${JSONObject.quote("Live Err: ${e.message}")})", null) }
                 }

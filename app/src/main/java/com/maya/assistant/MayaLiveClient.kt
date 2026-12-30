@@ -37,6 +37,9 @@ class MayaLiveClient(
     private var lastKey = ""; private var lastSys = ""; private var lastGreet = ""
     @Volatile var muted = false
     @Volatile var ownerVoiceOnly = false
+    @Volatile var autoSleepIdle = false
+    var onAutoSleep: (() -> Unit)? = null
+    private var lastActivityMs = System.currentTimeMillis()
     private val voicePrint = MayaVoicePrint(context)
     private val playQueue = LinkedBlockingQueue<ByteArray>()
     private var inBuf = StringBuilder()
@@ -52,7 +55,7 @@ class MayaLiveClient(
     }
 
     private fun connectInternal(apiKey: String, sysPrompt: String, greetPrompt: String) {
-        running.set(true); setupReady.set(false)
+        running.set(true); setupReady.set(false); lastActivityMs = System.currentTimeMillis()
         onStatus("Connecting...", "thinking")
 
         try {
@@ -81,6 +84,7 @@ class MayaLiveClient(
                     .put(fnDecl("save_memory", "Remember a personal preference or fact about Usama", "fact"))
                     .put(fnDecl("save_note", "Save a note for Usama", "text"))
                     .put(fnDecl("add_reminder", "Add a task or timed reminder (minutesFromNow optional integer string)", "task", "minutesFromNow"))
+                    .put(fnDecl("go_to_sleep", "Go to standby mode when Usama says bye, sleep, or chup ho jao", "reason"))
                 ))
                 val setup = JSONObject().put("setup", JSONObject()
                     .put("model", "models/gemini-live-1")
@@ -174,7 +178,11 @@ class MayaLiveClient(
                 var gateState = 0 // 0=IDLE, 1=COLLECT, 2=OPEN, 3=COOLDOWN
                 var gateMs = 0L
                 while (running.get()) {
+                    if (autoSleepIdle && System.currentTimeMillis() - lastActivityMs > 35000L) {
+                        onAutoSleep?.invoke(); break
+                    }
                     val read = rec.read(buf, 0, buf.size)
+                    if (read > 0 && voicePrint.rmsEnergy(buf, read) > 0.020f) lastActivityMs = System.currentTimeMillis()
                     if (read > 0 && setupReady.get() && !muted && (ws?.queueSize() ?: 0L) < 512000L) {
                         val useLock = ownerVoiceOnly && voicePrint.hasEnrolled()
                         if (!useLock) {
@@ -265,7 +273,7 @@ class MayaLiveClient(
                 for (i in 0 until parts.length()) {
                     val inl = parts.getJSONObject(i).optJSONObject("inlineData") ?: continue
                     if (inl.optString("mimeType").startsWith("audio/pcm")) {
-                        onStatus("Speaking", "speaking")
+                        lastActivityMs = System.currentTimeMillis(); onStatus("Speaking", "speaking")
                         playQueue.offer(Base64.decode(inl.optString("data"), Base64.DEFAULT))
                     }
                 }

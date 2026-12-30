@@ -82,6 +82,7 @@
   <div class="hdr">
     <div class="hdr-title">◈ MAYA AI</div>
     <div class="hdr-right">
+      <div class="pill" id="wakePill"><span class="dot"></span>"Maya"</div>
       <div class="pill on" id="camPill"><span class="dot"></span>Cam</div>
       <div class="pill on" id="awarePill"><span class="dot"></span>Live</div>
       <button class="pill" id="btnMinTop" style="color:var(--cyan);border-color:var(--cyan);">◱ Float</button>
@@ -181,6 +182,7 @@
 <script>
   const hasNative = typeof MayaNative !== 'undefined';
   let awareMode = localStorage.getItem('maya_aware_mode') || 'full';
+  let wakeWordOn = localStorage.getItem('maya_wake_on') === 'true';
   let camOn = true, isMuted = false, callSecs = 0, pendingCallNum = '';
   let charCfg = JSON.parse(localStorage.getItem('maya_char') || '{"userName":"Usama","age":"21","custom":"Hamesha warm, caring, intelligent Pakistani dost ki tarah chhote natural Roman Urdu aur English jumlon me baat karo."}');
 
@@ -248,7 +250,7 @@
       addLog('sys', 'Shuru karne ke liye "⚙ SETTING" me apni Gemini API Key save karein.');
       return;
     }
-    if (awareMode === 'full') MayaNative.setVoiceLock(localStorage.getItem('maya_vlock') === 'true'); MayaNative.startLiveCall(JSON.stringify({ charCfg, camOn }));
+    if (awareMode === 'full') MayaNative.setVoiceLock(localStorage.getItem('maya_vlock') === 'true'); if (wakeWordOn) { document.getElementById('wakePill').classList.add('on'); MayaNative.setWakeMode(true, JSON.stringify({ charCfg, camOn })); } else { MayaNative.startLiveCall(JSON.stringify({ charCfg, camOn })); }
     else document.getElementById('dashLiveTxt').innerText = 'Quiet Mode';
   };
 
@@ -309,6 +311,11 @@
   function toggleMute() { isMuted=!isMuted; document.getElementById('cMuteCircle').classList.toggle('on',isMuted); document.getElementById('btnMuteDash').innerText=isMuted?'🔇':'🎙'; if(hasNative) MayaNative.setLiveMute(isMuted); }
   document.getElementById('cMute').onclick = toggleMute; document.getElementById('btnMuteDash').onclick = toggleMute;
   document.getElementById('cCam').onclick = () => { if(hasNative) MayaNative.sendLiveCamSnap(); };
+  document.getElementById('wakePill').onclick = function() {
+    wakeWordOn = !wakeWordOn; localStorage.setItem('maya_wake_on', wakeWordOn); this.classList.toggle('on', wakeWordOn);
+    if (hasNative) { MayaNative.setWakeMode(wakeWordOn, JSON.stringify({ charCfg, camOn })); }
+    addLog('sys', wakeWordOn ? '👂 Wake Mode ON: Sirf "Maya" bolne par active hogi!' : '👂 Wake Mode OFF: Always Live mode.');
+  };
   document.getElementById('camPill').onclick = function() { camOn=!camOn; this.classList.toggle('on',camOn); if(hasNative) MayaNative.setCameraActive(camOn); };
   document.getElementById('awarePill').onclick = function() { awareMode=awareMode==='full'?'quiet':'full'; localStorage.setItem('maya_aware_mode',awareMode); this.classList.toggle('on',awareMode==='full'); if(hasNative){ if(awareMode==='full') window.tryAutoLive(); else MayaNative.endLiveCall(); } };
   document.getElementById('btnSend').onclick = () => { const i=document.getElementById('cmdInput'), t=i.value.trim(); if(!t) return; i.value=''; addLog('user',t); if(hasNative) MayaNative.sendTypedText(t); };
@@ -344,6 +351,7 @@
     draw();
   }
   startStonicHologram('dashHolo'); startStonicHologram('callHolo');
+  if (wakeWordOn) document.getElementById('wakePill').classList.add('on');
   loadSavedHistory(); refreshDbViews();
   setInterval(()=>{ callSecs++; const m=String(Math.floor(callSecs/60)).padStart(2,'0'), s=String(callSecs%60).padStart(2,'0'); document.getElementById('callTimer').innerText=m+':'+s; },1000);
   if (hasNative) MayaNative.refreshTelemetry();
