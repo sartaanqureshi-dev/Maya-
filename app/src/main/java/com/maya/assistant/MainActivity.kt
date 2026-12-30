@@ -304,6 +304,44 @@ class MainActivity : AppCompatActivity() {
             return "Partial match '$finalName' found; ask Usama to tap YES on screen to confirm call."
         }
 
+        private fun sendWhatsApp(target: String, msg: String): String {
+            if (ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) return "Contacts permission needed"
+            var num = target.filter { it.isDigit() || it == '+' }
+            var name = target
+            if (num.length < 5) {
+                contentResolver.query(ContactsContract.CommonDataKinds.Phone.CONTENT_URI, arrayOf(ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME, ContactsContract.CommonDataKinds.Phone.NUMBER), null, null, null)?.use {
+                    while (it.moveToNext()) {
+                        val n = it.getString(0) ?: continue; val p = it.getString(1) ?: continue
+                        if (n.equals(target, true) || n.contains(target, true)) { name = n; num = p; if (n.equals(target, true)) break }
+                    }
+                }
+            }
+            if (num.isBlank()) return "Contact '$target' not found"
+            var waNum = num.filter { it.isDigit() }
+            if (waNum.startsWith("0") && waNum.length == 11) waNum = "92" + waNum.substring(1)
+            try {
+                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/$waNum?text=${Uri.encode(msg)}")).setPackage("com.whatsapp").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            } catch (_: Throwable) {
+                try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/$waNum?text=${Uri.encode(msg)}")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (_: Throwable) { return "Could not open WhatsApp" }
+            }
+            return "Opened WhatsApp chat with $name and typed '$msg'."
+        }
+
+        private fun setAlarmOrTimer(mode: String, hStr: String, mStr: String, lbl: String): String {
+            return try {
+                if (mode.equals("TIMER", true)) {
+                    val secs = ((hStr.toIntOrNull() ?: 0) * 60) + (mStr.toIntOrNull() ?: 1) * 60
+                    startActivity(Intent(AlarmClock.ACTION_SET_TIMER).putExtra(AlarmClock.EXTRA_LENGTH, secs.coerceAtLeast(10)).putExtra(AlarmClock.EXTRA_MESSAGE, lbl.ifBlank { "MAYA Timer" }).putExtra(AlarmClock.EXTRA_SKIP_UI, false).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                    "Timer opened"
+                } else {
+                    val h = (hStr.toIntOrNull() ?: 7).coerceIn(0, 23)
+                    val m = (mStr.toIntOrNull() ?: 0).coerceIn(0, 59)
+                    startActivity(Intent(AlarmClock.ACTION_SET_ALARM).putExtra(AlarmClock.EXTRA_HOUR, h).putExtra(AlarmClock.EXTRA_MINUTES, m).putExtra(AlarmClock.EXTRA_MESSAGE, lbl.ifBlank { "MAYA Alarm" }).putExtra(AlarmClock.EXTRA_SKIP_UI, false).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                    "Alarm set for $h:$m"
+                }
+            } catch (e: Throwable) { "Alarm error: ${e.message}" }
+        }
+
         private fun executeMobileAction(rawAction: String, target: String): String {
             val action = rawAction.trim().uppercase()
             val ctx: Context = MayaVoiceService.instance ?: this@MainActivity
@@ -316,7 +354,7 @@ class MainActivity : AppCompatActivity() {
                         try {
                             val c = (URL("https://www.youtube.com/results?search_query=${Uri.encode(q)}").openConnection() as HttpURLConnection).apply { setRequestProperty("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"); connectTimeout = 5000; readTimeout = 5000 }
                             val html = BufferedReader(InputStreamReader(c.inputStream)).use { it.readText() }
-                            vid = (Regex("\"videoRenderer\":\{\"videoId\":\"([a-zA-Z0-9_-]{11})\"").find(html) ?: Regex("\"videoId\":\"([a-zA-Z0-9_-]{11})\"").find(html))?.groupValues?.get(1)
+                            vid = (Regex("\"videoId\":\"([a-zA-Z0-9_-]{11})\"")\"").find(html) ?: Regex("\"videoId\":\"([a-zA-Z0-9_-]{11})\"").find(html))?.groupValues?.get(1)
                         } catch (_: Throwable) {}
                         if (vid != null) {
                             try { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.youtube.com/watch?v=$vid")).setPackage("com.google.android.youtube").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
