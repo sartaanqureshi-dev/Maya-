@@ -312,7 +312,7 @@ class MainActivity : AppCompatActivity() {
         @JavascriptInterface fun sendTypedText(txt: String) {
             db.addMessage("user", txt)
             if (liveClient?.isRunning() == true) { Thread { liveClient?.sendText(txt) }.start(); return }
-            if (gKey.isBlank()) return
+            val gKey = sec.getSecret("gemini_key"); if (gKey.isBlank()) return
             Thread {
                 val ans = callRestSearchOrChat(gKey, txt, useSearch = true)
                 db.addMessage("maya", ans)
@@ -340,7 +340,7 @@ class MainActivity : AppCompatActivity() {
             lastStateJson = stateJson
             startLiveInternal(sec.getSecret("gemini_key"), stateJson, "")
         }
-        private fun startLiveInternal(gKey: String, stateJson: String, initialCmd: String) {
+        fun startLiveInternal(gKey: String, stateJson: String, initialCmd: String) {
             if (gKey.isBlank()) return
             if (ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) return
             if (liveClient?.isRunning() == true) return
