@@ -74,7 +74,7 @@ class MainActivity : AppCompatActivity() {
                     } else {
                         val gKey = sec.getSecret("gemini_key")
                         if (gKey.isNotBlank()) {
-                            val ans = callRestSearchOrChat(gKey, "Is photo/document me jo likha hai usay detail se parh kar asaan Roman Urdu me samjhao.", false, b64)
+                            val ans = MayaBridge().callRestSearchOrChat(gKey, "Is photo/document me jo likha hai usay detail se parh kar asaan Roman Urdu me samjhao.", false, b64)
                             db.addMessage("maya", ans)
                             runOnUiThread { webView.evaluateJavascript("window.onMayaEvent('maya',${JSONObject.quote(ans)})", null) }
                         }
@@ -398,7 +398,7 @@ class MainActivity : AppCompatActivity() {
             }.start()
         }
 
-        private fun callRestSearchOrChat(gKey: String, q: String, useSearch: Boolean, imageB64: String? = null): String {
+        fun callRestSearchOrChat(gKey: String, q: String, useSearch: Boolean, imageB64: String? = null): String {
             val parts = JSONArray().put(JSONObject().put("text", q))
             if (imageB64 != null) parts.put(JSONObject().put("inlineData", JSONObject().put("mimeType", "image/jpeg").put("data", imageB64)))
             val payload = JSONObject()
