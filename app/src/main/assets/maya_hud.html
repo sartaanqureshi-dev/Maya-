@@ -94,6 +94,7 @@
         <div class="c-lbl">ASSISTANT MODULES</div>
         <div class="agent-item" id="agBrief">📰 Daily Briefing</div>
         <div class="agent-item" id="agMobile">📱 Mobile & Torch Controls</div>
+        <div class="agent-item" id="agDoc">📄 Read Photo / Doc</div>
       </div>
       <div class="card online-box">
         <div class="c-lbl"><span style="color:var(--green);">●</span> SYSTEM AWARENESS</div>
@@ -277,7 +278,8 @@
       row(p.write, 'Modify System (Brightness)', 'write');
   }
   document.getElementById('agMobile').onclick = () => { loadPermPanel(); document.getElementById('modalMobile').style.display='flex'; };
-  document.getElementById('agBrief').onclick = () => { if(hasNative) MayaNative.sendTypedText('Mujhe aaj ki Daily Briefing do: weather, news summary aur mere pending tasks batao.'); };
+  document.getElementById('agDoc').onclick = () => { if(hasNative) MayaNative.pickDocToRead(); };
+  document.getElementById('agBrief').onclick = () => { if(hasNative) MayaNative.sendTypedText('web_search use karke aaj ki Pakistan aur World ki 3 taza khabrein, aaj ka weather, aur mere pending tasks ki Daily Briefing do.'); };
 
   let torchSt = false;
   document.getElementById('mTorchBtn').onclick = () => { torchSt=!torchSt; if(hasNative) MayaNative.runQuickAction('TORCH_'+(torchSt?'ON':'OFF'), ''); };

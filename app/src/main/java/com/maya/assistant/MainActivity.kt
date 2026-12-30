@@ -50,6 +50,34 @@ class MainActivity : AppCompatActivity() {
         if (res[Manifest.permission.RECORD_AUDIO] == true) runOnUiThread { webView.evaluateJavascript("window.tryAutoLive && window.tryAutoLive()", null) }
     }
 
+    private val docLauncher = registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) {
+            Thread {
+                try {
+                    val bmp = android.graphics.BitmapFactory.decodeStream(contentResolver.openInputStream(uri)) ?: return@Thread
+                    val ratio = minOf(1024f / bmp.width, 1024f / bmp.height, 1f)
+                    val scaled = android.graphics.Bitmap.createScaledBitmap(bmp, (bmp.width * ratio).toInt().coerceAtLeast(1), (bmp.height * ratio).toInt().coerceAtLeast(1), true)
+                    val baos = ByteArrayOutputStream()
+                    scaled.compress(android.graphics.Bitmap.CompressFormat.JPEG, 85, baos)
+                    if (scaled != bmp) bmp.recycle()
+                    val b64 = Base64.encodeToString(baos.toByteArray(), Base64.NO_WRAP)
+                    runOnUiThread { webView.evaluateJavascript("window.onMayaEvent('sys','📄 Photo/Document Maya ko bheja gaya...')", null) }
+                    if (liveClient?.isRunning() == true) {
+                        liveClient?.sendImageFrame(b64)
+                        liveClient?.sendText("Usama ne ek document/photo bheja hai. Isme jo bhi likha hai ya dikh raha hai usay parh kar asaan Roman Urdu me samjhao.")
+                    } else {
+                        val gKey = sec.getSecret("gemini_key")
+                        if (gKey.isNotBlank()) {
+                            val ans = callRestSearchOrChat(gKey, "Is photo/document me jo likha hai usay detail se parh kar asaan Roman Urdu me samjhao.", false, b64)
+                            db.addMessage("maya", ans)
+                            runOnUiThread { webView.evaluateJavascript("window.onMayaEvent('maya',${JSONObject.quote(ans)})", null) }
+                        }
+                    }
+                } catch (_: Throwable) {}
+            }.start()
+        }
+    }
+
     private val imgLauncher = registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) {
             Thread {
@@ -142,6 +170,7 @@ class MainActivity : AppCompatActivity() {
         @JavascriptInterface fun refreshTelemetry() = pushTelemetry()
         @JavascriptInterface fun hasGeminiKey(): Boolean = sec.hasSecret("gemini_key")
         @JavascriptInterface fun saveGeminiKey(k: String) { sec.saveSecret("gemini_key", k.trim()) }
+        @JavascriptInterface fun pickDocToRead() { runOnUiThread { try { docLauncher.launch("image/*") } catch (_: Throwable) {} } }
         @JavascriptInterface fun pickAvatar() { runOnUiThread { try { imgLauncher.launch("image/*") } catch (_: Throwable) {} } }
         @JavascriptInterface fun enrollOwnerFace() { faceEngine?.startEnrollment(); runOnUiThread { webView.evaluateJavascript("window.onMayaEvent('sys','📸 Camera ki taraf 2 second dekhein — Usama ka face enroll ho raha hai...')", null) } }
         @JavascriptInterface fun setCameraActive(on: Boolean) { runOnUiThread { if (on) faceEngine?.start(this@MainActivity) else faceEngine?.stop() } }
@@ -264,17 +293,35 @@ class MainActivity : AppCompatActivity() {
             }.start()
         }
 
-        private fun callRestSearchOrChat(gKey: String, q: String, useSearch: Boolean): String {
-            return try {
-                val payload = JSONObject().put("contents", JSONArray().put(JSONObject().put("role", "user").put("parts", JSONArray().put(JSONObject().put("text", q)))))
-                if (useSearch) payload.put("tools", JSONArray().put(JSONObject().put("googleSearch", JSONObject())))
-                val conn = (URL("https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent").openConnection() as HttpURLConnection).apply {
-                    requestMethod = "POST"; setRequestProperty("Content-Type", "application/json"); setRequestProperty("x-goog-api-key", gKey); doOutput = true; connectTimeout = 10000; readTimeout = 15000
-                }
-                OutputStreamWriter(conn.outputStream).use { it.write(payload.toString()) }
-                val resp = BufferedReader(InputStreamReader(if (conn.responseCode in 200..299) conn.inputStream else conn.errorStream)).use { it.readText() }
-                JSONObject(resp).getJSONArray("candidates").getJSONObject(0).getJSONObject("content").getJSONArray("parts").getJSONObject(0).getString("text")
-            } catch (e: Throwable) { "Search/Chat error: ${e.message}" }
+        private fun callRestSearchOrChat(gKey: String, q: String, useSearch: Boolean, imageB64: String? = null): String {
+            val parts = JSONArray().put(JSONObject().put("text", q))
+            if (imageB64 != null) parts.put(JSONObject().put("inlineData", JSONObject().put("mimeType", "image/jpeg").put("data", imageB64)))
+            val payload = JSONObject()
+                .put("systemInstruction", JSONObject().put("parts", JSONArray().put(JSONObject().put("text", "Give accurate, up-to-date, clear answers in concise Roman Urdu/English so MAYA can speak them naturally."))))
+                .put("contents", JSONArray().put(JSONObject().put("role", "user").put("parts", parts)))
+            if (useSearch) payload.put("tools", JSONArray().put(JSONObject().put("googleSearch", JSONObject())))
+            val models = listOf("gemini-3.5-flash-lite", "gemini-3.8-flash", "gemini-3.1-flash-lite")
+            var lastErr = "Search error"
+            for (m in models) {
+                try {
+                    val conn = (URL("https://generativelanguage.googleapis.com/v1beta/models/$m:generateContent").openConnection() as HttpURLConnection).apply {
+                        requestMethod = "POST"; setRequestProperty("Content-Type", "application/json"); setRequestProperty("x-goog-api-key", gKey); doOutput = true; connectTimeout = 10000; readTimeout = 18000
+                    }
+                    OutputStreamWriter(conn.outputStream).use { it.write(payload.toString()) }
+                    val code = conn.responseCode
+                    val resp = BufferedReader(InputStreamReader(if (code in 200..299) conn.inputStream else conn.errorStream)).use { it.readText() }
+                    val root = JSONObject(resp)
+                    if (code in 200..299) {
+                        val pArr = root.getJSONArray("candidates").getJSONObject(0).getJSONObject("content").getJSONArray("parts")
+                        val sb = StringBuilder()
+                        for (i in 0 until pArr.length()) pArr.getJSONObject(i).optString("text").takeIf { it.isNotBlank() }?.let { sb.append(it).append(" ") }
+                        if (sb.isNotBlank()) return sb.toString().trim()
+                    }
+                    lastErr = root.optJSONObject("error")?.optString("message") ?: "HTTP $code"
+                    if (code == 401) break
+                } catch (e: Throwable) { lastErr = e.message ?: "Timeout" }
+            }
+            return "Search/Chat error: $lastErr"
         }
 
         private fun resolveAndCall(target: String): String {
