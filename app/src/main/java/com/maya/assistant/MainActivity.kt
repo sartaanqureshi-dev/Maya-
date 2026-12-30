@@ -354,7 +354,7 @@ class MainActivity : AppCompatActivity() {
                         try {
                             val c = (URL("https://www.youtube.com/results?search_query=${Uri.encode(q)}").openConnection() as HttpURLConnection).apply { setRequestProperty("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"); connectTimeout = 5000; readTimeout = 5000 }
                             val html = BufferedReader(InputStreamReader(c.inputStream)).use { it.readText() }
-                            vid = (Regex("\"videoId\":\"([a-zA-Z0-9_-]{11})\"")\"").find(html) ?: Regex("\"videoId\":\"([a-zA-Z0-9_-]{11})\"").find(html))?.groupValues?.get(1)
+                        vid = Regex("\"videoId\":\"([a-zA-Z0-9_-]{11})\"").find(html)?.groupValues?.get(1)
                         } catch (_: Throwable) {}
                         if (vid != null) {
                             try { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.youtube.com/watch?v=$vid")).setPackage("com.google.android.youtube").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
