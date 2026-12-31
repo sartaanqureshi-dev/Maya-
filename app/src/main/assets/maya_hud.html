@@ -27,7 +27,7 @@
   .gear-btn { width:26px; height:26px; border-radius:50%; border:1px solid var(--cyan); background:rgba(0,229,255,0.12); color:var(--cyan); font-size:12px; flex-shrink:0; }
 
   .main-grid { flex:1; display:flex; flex-direction:column; gap:6px; padding:6px; overflow:hidden; }
-  .mid-stage { flex:1.18; display:grid; grid-template-columns:0.96fr 1.38fr 0.94fr; gap:5px; align-items:stretch; min-height:0; }
+  .mid-stage { flex:1; display:grid; grid-template-columns:0.96fr 1.38fr 0.94fr; gap:5px; align-items:stretch; min-height:0; }
   .col { display:flex; flex-direction:column; gap:6px; height:100%; justify-content:center; }
   .c-title { font-size:8px; font-weight:800; letter-spacing:0.7px; color:var(--cyan); margin-bottom:4px; text-transform:uppercase; white-space:nowrap; }
   .mod-btn { display:flex; justify-content:space-between; align-items:center; width:100%; padding:6px 7px; margin-bottom:4px; border-radius:8px; border:1px solid rgba(0,229,255,0.25); background:rgba(6,18,38,0.82); color:#e6f4ff; font-size:9px; text-align:left; }
@@ -40,11 +40,11 @@
   /* Majestic Seamless Hologram + 3-Ring Pedestal */
   .center-holo { height:100%; display:flex; flex-direction:column; align-items:center; justify-content:center; position:relative; cursor:pointer; }
   .holo-wrap { position:relative; width:100%; height:100%; min-height:220px; display:flex; align-items:flex-end; justify-content:center; }
-  .holo-beam { position:absolute; bottom:24px; width:126px; height:140px; background:linear-gradient(to top, rgba(0,229,255,0.32), rgba(0,140,255,0.06) 65%, transparent); clip-path:polygon(15% 100%, 85% 100%, 100% 0%, 0% 0%); pointer-events:none; }
+  .holo-beam { position:absolute; bottom:18px; width:130px; height:160px; background:radial-gradient(ellipse at 50% 100%, rgba(0,229,255,0.42), rgba(0,140,255,0.08) 60%, transparent 80%); filter:blur(10px); pointer-events:none; }
   .ped-outer { position:absolute; bottom:0px; width:154px; height:30px; border-radius:50%; border:1.5px solid rgba(0,229,255,0.75); box-shadow:0 0 22px rgba(0,229,255,0.55), inset 0 0 14px rgba(0,229,255,0.4); background:radial-gradient(ellipse at center, rgba(0,229,255,0.45), rgba(0,100,255,0.12) 65%, transparent); }
   .ped-mid { position:absolute; bottom:4px; width:122px; height:20px; border-radius:50%; border:1.5px solid rgba(150,250,255,0.85); box-shadow:0 0 12px var(--cyan); }
   .ped-core { position:absolute; bottom:8px; width:80px; height:11px; border-radius:50%; background:radial-gradient(ellipse at center, #ffffff, var(--cyan) 60%, transparent); box-shadow:0 0 16px #fff, 0 0 28px var(--cyan); }
-  .holo-photo { display:none; position:absolute; bottom:10px; width:100%; height:94%; object-fit:cover; object-position:top center; mix-blend-mode:screen; -webkit-mask-image:radial-gradient(ellipse 68% 72% at 50% 46%, #000 50%, transparent 94%); mask-image:radial-gradient(ellipse 68% 72% at 50% 46%, #000 50%, transparent 94%); animation:breathe 3s ease-in-out infinite; }
+  .holo-photo { display:none; position:absolute; bottom:14px; width:158px; height:228px; object-fit:cover; object-position:top center; mix-blend-mode:screen; -webkit-mask-image:radial-gradient(ellipse 52% 62% at 50% 44%, #000 30%, transparent 80%); mask-image:radial-gradient(ellipse 52% 62% at 50% 44%, #000 30%, transparent 80%); animation:breathe 3s ease-in-out infinite; }
 
   .stat-line { font-size:9px; color:#fff; margin-bottom:4px; display:flex; align-items:center; gap:5px; white-space:nowrap; }
   .bat-bar { width:100%; height:4px; border-radius:4px; background:rgba(255,255,255,0.12); overflow:hidden; margin-bottom:4px; }
@@ -55,8 +55,8 @@
   .sw.on { background:var(--cyan); } .sw.on::after { left:14px; }
 
   /* Compact Bottom Section (Reference Proportions!) */
-  .bot-stage { flex:0.82; display:grid; grid-template-columns:0.72fr 1.85fr 0.78fr; gap:6px; min-height:0; }
-  .nav-col { display:flex; flex-direction:column; justify-content:center; gap:6px; padding:6px; }
+  .bot-stage { flex:none; height:222px; display:grid; grid-template-columns:0.74fr 1.85fr 0.78fr; gap:6px; }
+  .nav-col { display:flex; flex-direction:column; justify-content:space-between; height:100%; padding:6px; }
   .m-row { display:flex; align-items:flex-start; gap:5px; }
   .m-av { width:22px; height:22px; border-radius:50%; object-fit:cover; border:1px solid var(--cyan); flex-shrink:0; margin-top:2px; }
   .nav-btn { display:flex; align-items:center; gap:4px; width:100%; padding:6px 5px; border-radius:8px; border:1px solid rgba(0,229,255,0.22); background:rgba(7,18,38,0.85); color:#e6f4ff; font-size:9px; text-align:left; white-space:nowrap; }
@@ -302,7 +302,7 @@
     if (!hasNative) return;
     if (!MayaNative.hasGeminiKey()) {
       if ($('dashLiveTxt')) $('dashLiveTxt').innerText = 'Add API Key in Settings';
-      addLog('sys', 'Shuru karne ke liye "⚙ Settings" me Gemini API Key save karein.');
+      if(!window._kw){window._kw=true; addLog('sys', 'Shuru karne ke liye "⚙ Settings" me Gemini API Key save karein.');}
       return;
     }
     if (MayaNative.setVoiceLock) MayaNative.setVoiceLock(localStorage.getItem('maya_vlock') === 'true');
