@@ -14,7 +14,9 @@ import android.graphics.Color
 import android.hardware.camera2.*
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
+import android.net.Network
 import android.net.Uri
+import android.speech.tts.TextToSpeech
 import android.os.*
 import android.provider.ContactsContract
 import android.provider.Settings
@@ -41,6 +43,8 @@ class MainActivity : AppCompatActivity() {
     private lateinit var sec: MayaSecureStorage
     private lateinit var db: MayaDbHelper
     private var liveClient: MayaLiveClient? = null
+    private var offlineTts: TextToSpeech? = null
+    private var netCb: ConnectivityManager.NetworkCallback? = null
     private var faceEngine: MayaFaceEngine? = null
     private var cachedWeather = "PK 22°C"
     private var cachedCity = "Pakistan"
@@ -147,6 +151,22 @@ class MainActivity : AppCompatActivity() {
             MayaVoiceService.instance?.updateBubbleState(mutedFlag, false) }
         }
         fetchLiveWeather()
+        try {
+            val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+            netCb = object : ConnectivityManager.NetworkCallback() {
+                override fun onAvailable(network: Network) {
+                    fetchLiveWeather()
+                    if (liveClient?.isRunning() != true) {
+                        runOnUiThread { webView.evaluateJavascript("window.tryAutoLive && window.tryAutoLive()", null) }
+                    }
+                }
+                override fun onLost(network: Network) {
+                    pushTelemetry()
+                    runOnUiThread { webView.evaluateJavascript("window.setHoloStatus('Offline Mode','')", null) }
+                }
+            }
+            cm.registerDefaultNetworkCallback(netCb!!)
+        } catch (_: Throwable) {}
         val perms = mutableListOf(Manifest.permission.RECORD_AUDIO, Manifest.permission.CAMERA, Manifest.permission.CALL_PHONE, Manifest.permission.READ_CONTACTS)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) perms.add(Manifest.permission.POST_NOTIFICATIONS)
         try { permLauncher.launch(perms.toTypedArray()) } catch (_: Throwable) {}
@@ -154,9 +174,48 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() { super.onResume(); if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) faceEngine?.start(this) }
     override fun onPause() { faceEngine?.stop(); super.onPause() }
-    override fun onDestroy() { liveCamStream = false; camStreamHandler.removeCallbacksAndMessages(null); wakeWordFlag = false; try { wakeRec?.destroy() } catch (_: Throwable) {}; faceEngine?.stop(); try { liveClient?.stop() } catch (_: Throwable) {}; super.onDestroy() }
+    override fun onDestroy() { try { netCb?.let { (getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager).unregisterNetworkCallback(it) } } catch (_: Throwable) {}; try { offlineTts?.stop(); offlineTts?.shutdown() } catch (_: Throwable) {}; liveCamStream = false; camStreamHandler.removeCallbacksAndMessages(null); wakeWordFlag = false; try { wakeRec?.destroy() } catch (_: Throwable) {}; faceEngine?.stop(); try { liveClient?.stop() } catch (_: Throwable) {}; super.onDestroy() }
 
-    private fun fetchLiveWeather() {
+    private fun isOnline(): Boolean {
+        val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+        val caps = cm.getNetworkCapabilities(cm.activeNetwork) ?: return false
+        return caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+    }
+
+    private fun speakOffline(msg: String) {
+        runOnUiThread {
+            try {
+                if (offlineTts == null) {
+                    offlineTts = TextToSpeech(this) { st ->
+                        if (st == TextToSpeech.SUCCESS) {
+                            offlineTts?.language = Locale("en", "US")
+                            offlineTts?.speak(msg, TextToSpeech.QUEUE_FLUSH, null, "OFF")
+                        }
+                    }
+                } else {
+                    offlineTts?.speak(msg, TextToSpeech.QUEUE_FLUSH, null, "OFF")
+                }
+            } catch (_: Throwable) {}
+        }
+    }
+
+    private fun fetchLiveWeather()
+        try {
+            val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+            netCb = object : ConnectivityManager.NetworkCallback() {
+                override fun onAvailable(network: Network) {
+                    fetchLiveWeather()
+                    if (liveClient?.isRunning() != true) {
+                        runOnUiThread { webView.evaluateJavascript("window.tryAutoLive && window.tryAutoLive()", null) }
+                    }
+                }
+                override fun onLost(network: Network) {
+                    pushTelemetry()
+                    runOnUiThread { webView.evaluateJavascript("window.setHoloStatus('Offline Mode','')", null) }
+                }
+            }
+            cm.registerDefaultNetworkCallback(netCb!!)
+        } catch (_: Throwable) {} {
         Thread {
             try {
                 var lat = 31.5204; var lon = 74.3587; var city = "PK"
@@ -346,9 +405,49 @@ class MainActivity : AppCompatActivity() {
             try { startActivity(it) } catch (_: Throwable) { try { startActivity(Intent(act).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (_: Throwable) {} }
         }
 
+        private fun handleOfflineCommand(txt: String): String {
+            val l = txt.lowercase()
+            return when {
+                l.contains("torch") || l.contains("flash") || l.contains("light") -> {
+                    val on = !l.contains("off") && !l.contains("band"); executeMobileAction(if (on) "TORCH_ON" else "TORCH_OFF", ""); if (on) "Flashlight ON kar di hai Usama." else "Flashlight OFF kar di hai."
+                }
+                l.contains("battery") -> {
+                    val bat = (getSystemService(Context.BATTERY_SERVICE) as BatteryManager).getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
+                    "Usama, mobile ki battery $bat percent hai."
+                }
+                l.contains("time") || l.contains("waqt") || l.contains("date") -> "Abhi ka waqt aur date: ${java.text.SimpleDateFormat("hh:mm a, dd MMM", Locale.getDefault()).format(Date())}"
+                l.contains("wifi") -> { executeMobileAction("WIFI_SETTINGS", ""); "Wi-Fi settings khol di hain." }
+                l.contains("bluetooth") -> { executeMobileAction("BLUETOOTH_SETTINGS", ""); "Bluetooth settings khol di hain." }
+                l.contains("volume") -> {
+                    val act = when { l.contains("full") || l.contains("max") -> "VOL_MAX"; l.contains("mute") || l.contains("band") -> "VOL_MUTE"; l.contains("kam") || l.contains("down") -> "VOL_DOWN"; else -> "VOL_UP" }
+                    executeMobileAction(act, ""); "Volume update kar diya hai."
+                }
+                l.contains("home") -> { executeMobileAction("GO_HOME", ""); "Home screen par aa gayi hoon." }
+                l.contains("back") -> executeMobileAction("BACK", "")
+                l.contains("lock") -> executeMobileAction("LOCK_SCREEN", "")
+                l.contains("screenshot") -> executeMobileAction("SCREENSHOT", "")
+                l.contains("call") || l.contains("dial") -> resolveAndCall(l.replace("call","").replace("dial","").replace("karo","").replace("ko","").replace("maya","").trim())
+                l.contains("open") || l.contains("kholo") || l.contains("chalao") -> {
+                    val app = l.replace("open","").replace("kholo","").replace("chalao","").replace("maya","").trim()
+                    executeMobileAction("OPEN_APP", app)
+                }
+                l.contains("salam") || l.contains("hello") || l.contains("hi") || l.contains("kaise") || l.contains("kaisi") -> "Assalam-o-Alaikum Usama! Main theek hoon, abhi Offline Mode me hoon."
+                else -> "Abhi internet band hai Usama. Offline mode me main Torch, Apps, Call, Volume, Time, Battery aur Notes chala sakti hoon."
+            }
+        }
+
         @JavascriptInterface fun sendTypedText(txt: String) {
             db.addMessage("user", txt)
             if (liveClient?.isRunning() == true) { Thread { liveClient?.sendText(txt) }.start(); return }
+            if (!isOnline()) {
+                Thread {
+                    val ans = handleOfflineCommand(txt)
+                    db.addMessage("maya", ans)
+                    runOnUiThread { webView.evaluateJavascript("window.onMayaEvent('maya',${JSONObject.quote(ans)})", null) }
+                    speakOffline(ans)
+                }.start()
+                return
+            }
             val gKey = sec.getSecret("gemini_key"); if (gKey.isBlank()) return
             Thread {
                 val ans = callRestSearchOrChat(gKey, txt, useSearch = true)
