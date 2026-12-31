@@ -199,14 +199,8 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun fetchLiveWeather()
-        try {
-            val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
-            netCb = object : ConnectivityManager.NetworkCallback() {
-                override fun onAvailable(network: Network) {
-                    fetchLiveWeather()
-                    if (liveClient?.isRunning() != true) {
-                        runOnUiThread { webView.evaluateJavascript("window.tryAutoLive && window.tryAutoLive()", null) }
+    private fun fetchLiveWeather() {
+        Thread { webView.evaluateJavascript("window.tryAutoLive && window.tryAutoLive()", null) }
                     }
                 }
                 override fun onLost(network: Network) {
