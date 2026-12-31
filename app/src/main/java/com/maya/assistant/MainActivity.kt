@@ -43,6 +43,10 @@ class MainActivity : AppCompatActivity() {
     private var liveClient: MayaLiveClient? = null
     private var faceEngine: MayaFaceEngine? = null
     private var cachedWeather = "PK 22°C"
+    private var cachedCity = "Pakistan"
+    private var cachedTemp = "22°C"
+    @Volatile private var liveCamStream = false
+    private val camStreamHandler = Handler(Looper.getMainLooper())
     private var mutedFlag = false
     private var voiceLockFlag = false
     private var wakeWordFlag = false
@@ -150,7 +154,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() { super.onResume(); if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) faceEngine?.start(this) }
     override fun onPause() { faceEngine?.stop(); super.onPause() }
-    override fun onDestroy() { wakeWordFlag = false; try { wakeRec?.destroy() } catch (_: Throwable) {}; faceEngine?.stop(); try { liveClient?.stop() } catch (_: Throwable) {}; super.onDestroy() }
+    override fun onDestroy() { liveCamStream = false; camStreamHandler.removeCallbacksAndMessages(null); wakeWordFlag = false; try { wakeRec?.destroy() } catch (_: Throwable) {}; faceEngine?.stop(); try { liveClient?.stop() } catch (_: Throwable) {}; super.onDestroy() }
 
     private fun fetchLiveWeather() {
         Thread {
@@ -158,7 +162,7 @@ class MainActivity : AppCompatActivity() {
                 var lat = 31.5204; var lon = 74.3587; var city = "PK"
                 try { val ip = JSONObject(URL("https://ipapi.co/json/").readText()); lat = ip.optDouble("latitude", lat); lon = ip.optDouble("longitude", lon); city = ip.optString("city", city) } catch (_: Exception) {}
                 val w = JSONObject(URL("https://api.open-meteo.com/v1/forecast?latitude=$lat&longitude=$lon&current_weather=true").readText()).getJSONObject("current_weather")
-                cachedWeather = "$city ${w.getDouble("temperature").toInt()}°C"; pushTelemetry()
+                cachedCity = city; cachedTemp = "${w.getDouble("temperature").toInt()}°C"; cachedWeather = "$city $cachedTemp"; pushTelemetry()
             } catch (_: Exception) {}
         }.start()
     }
@@ -169,7 +173,7 @@ class MainActivity : AppCompatActivity() {
             val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
             val caps = cm.getNetworkCapabilities(cm.activeNetwork)
             val net = when { caps == null -> "OFF"; caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) -> "WIFI"; caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) -> "4G/5G"; else -> "ON" }
-            val payload = JSONObject().apply { put("battery", bat); put("network", net); put("weather", cachedWeather) }.toString()
+            val payload = JSONObject().apply { put("battery", bat); put("network", net); put("weather", cachedWeather); put("city", cachedCity); put("temp", cachedTemp); put("model", Build.MODEL); put("androidVer", "Android " + Build.VERSION.RELEASE) }.toString()
             runOnUiThread { webView.evaluateJavascript("window.onTelemetryUpdate(${JSONObject.quote(payload)})", null) }
         } catch (_: Throwable) {}
     }
@@ -243,6 +247,39 @@ class MainActivity : AppCompatActivity() {
 
     inner class MayaBridge {
         @JavascriptInterface fun refreshTelemetry() = pushTelemetry()
+        @JavascriptInterface fun openDialer() { try { startActivity(Intent(Intent.ACTION_DIAL).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (_: Throwable) {} }
+        @JavascriptInterface fun setLiveCamStream(on: Boolean) {
+            liveCamStream = on
+            camStreamHandler.removeCallbacksAndMessages(null)
+            if (on) {
+                val r = object : Runnable {
+                    override fun run() {
+                        if (liveCamStream && liveClient?.isRunning() == true && faceEngine?.active == true) {
+                            faceEngine?.latestB64?.let { Thread { liveClient?.sendImageFrame(it) }.start() }
+                        }
+                        if (liveCamStream) camStreamHandler.postDelayed(this, 3500L)
+                    }
+                }
+                camStreamHandler.postDelayed(r, 1500L)
+            }
+        }
+        @JavascriptInterface fun getInstalledAppsJson(): String {
+            val arr = JSONArray()
+            try {
+                val pm = packageManager
+                val apps = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) pm.getInstalledApplications(PackageManager.ApplicationInfoFlags.of(0)) else @Suppress("DEPRECATION") pm.getInstalledApplications(PackageManager.GET_META_DATA)
+                for (a in apps) {
+                    if (pm.getLaunchIntentForPackage(a.packageName) != null && a.packageName != packageName) {
+                        arr.put(JSONObject().put("name", pm.getApplicationLabel(a).toString()).put("pkg", a.packageName))
+                    }
+                }
+            } catch (_: Throwable) {}
+            return arr.toString()
+        }
+        @JavascriptInterface fun launchPackage(pkg: String) {
+            try { packageManager.getLaunchIntentForPackage(pkg)?.let { it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK); startActivity(it) } } catch (_: Throwable) {}
+        }
+
         @JavascriptInterface fun hasGeminiKey(): Boolean = sec.hasSecret("gemini_key")
         @JavascriptInterface fun saveGeminiKey(k: String) { sec.saveSecret("gemini_key", k.trim()) }
         @JavascriptInterface fun pickDocToRead() { runOnUiThread { try { docLauncher.launch("image/*") } catch (_: Throwable) {} } }

@@ -5,353 +5,399 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 <title>MAYA AI</title>
 <style>
-  :root {
-    --bg:#040812; --card:rgba(12,22,40,0.68); --border:rgba(0,229,255,0.16);
-    --cyan:#00e5ff; --violet:#9d4edd; --blue:#2d8cff; --green:#00e676; --red:#ff3b5c; --text:#eaf6ff; --muted:#86a0b8;
-  }
+  :root { --bg:#030814; --card:rgba(8,20,42,0.72); --cyan:#00e5ff; --blue:#2979ff; --violet:#8b5cf6; --green:#00e676; --text:#eaf6ff; --muted:#7ea0c4; }
   * { box-sizing:border-box; margin:0; padding:0; -webkit-tap-highlight-color:transparent; }
   body {
     background:var(--bg);
     background-image:
-      radial-gradient(circle at 80% 10%, rgba(157,78,221,0.16), transparent 45%),
-      radial-gradient(circle at 18% 30%, rgba(0,229,255,0.12), transparent 48%);
+      radial-gradient(circle at 50% 34%, rgba(0,210,255,0.18), transparent 45%),
+      radial-gradient(circle at 85% 80%, rgba(139,92,246,0.15), transparent 42%),
+      radial-gradient(circle at 15% 15%, rgba(41,121,255,0.14), transparent 40%);
     color:var(--text); font-family:'Segoe UI',Roboto,Arial,sans-serif;
     height:100vh; height:100dvh; display:flex; flex-direction:column; overflow:hidden;
   }
-  .hdr { display:flex; justify-content:space-between; align-items:center; padding:10px 14px; border-bottom:1px solid var(--border); background:rgba(7,13,24,0.85); backdrop-filter:blur(12px); flex-shrink:0; }
-  .hdr-title { font-size:13.5px; font-weight:800; letter-spacing:1.4px; color:#fff; }
-  .hdr-right { display:flex; align-items:center; gap:5px; }
-  .pill { font-size:10px; padding:4px 8px; border-radius:14px; border:1px solid var(--border); background:rgba(255,255,255,0.05); color:#b7cde0; display:flex; align-items:center; gap:4px; }
-  .dot { width:7px; height:7px; border-radius:50%; background:#556; }
-  .pill.on .dot { background:var(--green); box-shadow:0 0 8px var(--green); }
-  .dash { flex:1; overflow-y:auto; padding:10px 12px; display:flex; flex-direction:column; gap:9px; }
-  .row2 { display:grid; grid-template-columns:1fr 1fr; gap:9px; }
-  .card { background:var(--card); backdrop-filter:blur(12px); border:1px solid var(--border); border-radius:14px; padding:10px 11px; box-shadow:0 4px 20px rgba(0,0,0,0.3); }
-  .c-lbl { font-size:9px; font-weight:800; letter-spacing:1px; color:var(--muted); margin-bottom:6px; text-transform:uppercase; }
-  .agent-item { padding:6px 8px; background:rgba(255,255,255,0.04); border:1px solid rgba(255,255,255,0.07); border-radius:8px; margin-bottom:5px; font-size:11px; cursor:pointer; }
-  .online-box { display:flex; flex-direction:column; justify-content:space-between; }
-  .pc-title { font-size:13px; font-weight:700; color:#fff; }
-  .pc-sub { font-size:10px; color:var(--muted); margin-top:2px; }
-  .face-tag { font-size:10px; color:var(--cyan); margin-top:4px; font-weight:700; }
+  .gbox { background:var(--card); backdrop-filter:blur(10px); border:1px solid rgba(0,229,255,0.28); border-radius:12px; box-shadow:0 0 14px rgba(0,180,255,0.12), inset 0 0 12px rgba(0,229,255,0.05); }
+  .hdr { display:flex; justify-content:space-between; align-items:center; padding:7px 9px; border-bottom:1px solid rgba(0,229,255,0.2); background:rgba(4,12,26,0.85); gap:5px; flex-shrink:0; }
+  .brand { display:flex; align-items:center; gap:6px; }
+  .diamond { width:26px; height:26px; border-radius:7px; border:1px solid var(--cyan); display:flex; align-items:center; justify-content:center; color:var(--cyan); font-size:14px; box-shadow:0 0 10px rgba(0,229,255,0.4); }
+  .b-title { font-size:14px; font-weight:900; letter-spacing:1.2px; color:#fff; }
+  .b-sub { font-size:8.5px; color:#94c4e8; }
+  .online-pill { padding:3px 9px; border-radius:16px; border:1px solid rgba(0,230,118,0.45); background:rgba(0,230,118,0.08); font-size:9px; text-align:center; line-height:1.25; }
+  .w-pill { display:flex; align-items:center; gap:6px; padding:3px 8px; border-radius:10px; border:1px solid rgba(0,229,255,0.28); background:rgba(8,20,42,0.7); font-size:9px; line-height:1.2; }
+  .gear-btn { width:28px; height:28px; border-radius:50%; border:1px solid var(--cyan); background:rgba(0,229,255,0.1); color:var(--cyan); font-size:13px; }
 
-  .hero-card { background:linear-gradient(145deg,rgba(13,24,44,0.82),rgba(18,16,42,0.75)); backdrop-filter:blur(14px); border:1px solid rgba(0,229,255,0.24); border-radius:16px; padding:11px 10px; display:flex; align-items:center; justify-content:space-between; }
-  .nodes { display:flex; flex-direction:column; gap:9px; width:40%; }
-  .n-btn { display:flex; align-items:center; gap:6px; padding:8px 9px; background:rgba(12,22,38,0.9); border:1px solid rgba(255,255,255,0.12); border-radius:8px; color:#fff; font-size:10px; font-weight:800; }
-  .n-chr { border-color:rgba(255,59,92,0.55); } .n-set { border-color:rgba(45,140,255,0.55); } .n-mem { border-color:rgba(0,230,118,0.55); }
-  .avatar-side { flex:1; display:flex; flex-direction:column; align-items:center; }
-  .holo-frame { position:relative; width:118px; height:118px; border-radius:14px; border:1px solid rgba(0,229,255,0.28); background:#040a14; overflow:hidden; transition:box-shadow 0.25s, border-color 0.25s; }
-  .holo-frame.listening { border-color:var(--green); box-shadow:0 0 18px rgba(0,230,118,0.35); }
-  .holo-frame.thinking { border-color:var(--violet); box-shadow:0 0 22px rgba(157,78,221,0.45); }
-  .holo-frame.speaking { border-color:var(--cyan); box-shadow:0 0 24px rgba(0,229,255,0.55); }
-  .live-pill { margin-top:6px; background:rgba(0,230,118,0.14); border:1px solid var(--green); color:#fff; padding:4px 12px; border-radius:20px; font-size:10.5px; font-weight:800; display:flex; align-items:center; gap:5px; }
+  .main-grid { flex:1; display:flex; flex-direction:column; gap:7px; padding:7px; overflow-y:auto; }
+  .mid-stage { display:grid; grid-template-columns:1.05fr 1.2fr 0.98fr; gap:6px; align-items:stretch; }
+  .col { display:flex; flex-direction:column; gap:6px; }
+  .c-title { font-size:8.5px; font-weight:800; letter-spacing:0.8px; color:var(--cyan); margin-bottom:5px; text-transform:uppercase; }
+  .mod-btn { display:flex; justify-content:space-between; align-items:center; width:100%; padding:6px 7px; margin-bottom:4px; border-radius:8px; border:1px solid rgba(0,229,255,0.22); background:rgba(6,18,38,0.8); color:#e6f4ff; font-size:9.5px; text-align:left; }
+  .mod-btn:last-child { margin-bottom:0; }
+  .qa-grid { display:grid; grid-template-columns:repeat(4,1fr); gap:4px; }
+  .qa-btn { display:flex; flex-direction:column; align-items:center; gap:2px; background:none; border:none; color:#9ec8e6; font-size:8px; }
+  .qa-ico { width:26px; height:26px; border-radius:50%; border:1px solid rgba(0,229,255,0.45); background:rgba(0,229,255,0.1); display:flex; align-items:center; justify-content:center; font-size:11px; color:var(--cyan); }
+  .qa-ico.on { background:rgba(0,229,255,0.32); box-shadow:0 0 10px var(--cyan); }
 
-  .sub-big { font-size:12px; font-weight:700; color:#fff; margin-top:3px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-  .sub-small { font-size:10px; color:var(--muted); margin-top:2px; }
-  .plus-pill { background:rgba(0,229,255,0.14); border:1px solid var(--cyan); color:var(--cyan); padding:2px 8px; border-radius:12px; font-size:10px; font-weight:700; }
-  .chat-strip { flex:1; min-height:135px; background:var(--card); backdrop-filter:blur(12px); border:1px solid var(--border); border-radius:14px; padding:10px; display:flex; flex-direction:column; gap:6px; }
-  .chat-log { flex:1; overflow-y:auto; font-size:12.5px; line-height:1.45; }
-  .msg { margin-bottom:7px; padding:6px 9px; border-radius:8px; }
-  .msg.maya { background:rgba(0,229,255,0.09); border-left:2px solid var(--cyan); color:#dff8ff; }
-  .msg.user { background:rgba(45,140,255,0.18); border-right:2px solid var(--blue); text-align:right; color:#fff; }
-  .msg.sys { background:rgba(157,78,221,0.14); border-left:2px solid var(--violet); color:#e4c7ff; font-size:11px; }
-  .input-bar { display:flex; gap:6px; padding:8px 12px 10px; background:rgba(7,13,24,0.95); border-top:1px solid var(--border); flex-shrink:0; }
-  .input-bar input { flex:1; background:#0f1927; border:1px solid var(--border); border-radius:20px; padding:9px 13px; color:#fff; font-size:13px; outline:none; }
-  .ic-btn { width:38px; height:38px; border-radius:50%; border:1px solid var(--cyan); background:rgba(0,229,255,0.12); color:var(--cyan); font-size:15px; }
-  .send-btn { padding:0 15px; border-radius:20px; border:none; background:linear-gradient(90deg,var(--cyan),var(--blue)); color:#04101c; font-weight:800; font-size:12px; }
+  .center-holo { display:flex; flex-direction:column; align-items:center; justify-content:center; position:relative; padding:4px 0; cursor:pointer; }
+  .holo-wrap { position:relative; width:146px; height:172px; display:flex; align-items:center; justify-content:center; }
+  .holo-pedestal { position:absolute; bottom:2px; width:132px; height:26px; border-radius:50%; border:2px solid var(--cyan); background:radial-gradient(ellipse at center, rgba(0,229,255,0.55), rgba(0,110,255,0.12) 65%, transparent); box-shadow:0 0 20px rgba(0,229,255,0.6), inset 0 0 10px #fff; }
+  .stat-line { font-size:9.5px; color:#fff; margin-bottom:4px; display:flex; align-items:center; gap:5px; }
+  .bat-bar { width:100%; height:4px; border-radius:4px; background:rgba(255,255,255,0.12); overflow:hidden; margin-bottom:5px; }
+  .bat-fill { height:100%; background:linear-gradient(90deg,#00e676,#00e5ff); width:50%; }
+  .mini-row { display:flex; justify-content:space-between; align-items:center; padding:6px 8px; font-size:9.5px; cursor:pointer; }
+  .sw { width:28px; height:14px; border-radius:10px; background:#23354d; position:relative; transition:0.2s; }
+  .sw::after { content:""; position:absolute; width:10px; height:10px; border-radius:50%; background:#fff; top:2px; left:2px; transition:0.2s; }
+  .sw.on { background:var(--cyan); } .sw.on::after { left:16px; }
 
-  .call-screen { display:none; position:fixed; inset:0; z-index:90; background:radial-gradient(circle at 50% 35%,#141638 0%,#040812 72%); flex-direction:column; justify-content:space-between; padding:16px 16px 20px; }
-  .call-screen.active { display:flex; }
-  .call-ring { width:190px; height:190px; border-radius:50%; background:radial-gradient(circle,rgba(0,229,255,0.2),rgba(157,78,221,0.12) 65%,transparent 72%); border:1px solid rgba(0,229,255,0.35); display:flex; align-items:center; justify-content:center; }
-  .call-actions { display:flex; justify-content:space-around; align-items:center; }
-  .c-act { display:flex; flex-direction:column; align-items:center; gap:5px; font-size:10px; color:#b7cde0; background:none; border:none; }
-  .c-circle { width:48px; height:48px; border-radius:50%; background:rgba(255,255,255,0.1); border:1px solid rgba(255,255,255,0.16); display:flex; align-items:center; justify-content:center; font-size:18px; color:#fff; }
-  .c-circle.on { background:rgba(0,229,255,0.28); border-color:var(--cyan); }
+  .bot-stage { flex:1; display:grid; grid-template-columns:0.78fr 1.65fr 0.85fr; gap:6px; min-height:175px; }
+  .nav-btn { display:flex; align-items:center; gap:5px; width:100%; padding:7px 6px; margin-bottom:5px; border-radius:8px; border:1px solid rgba(0,229,255,0.2); background:rgba(7,18,38,0.82); color:#e6f4ff; font-size:9.5px; text-align:left; }
+  .chat-card { display:flex; flex-direction:column; padding:7px; border-color:rgba(139,92,246,0.45); overflow:hidden; }
+  .chat-top { display:flex; justify-content:space-between; align-items:center; margin-bottom:5px; }
+  .maya-chip { background:rgba(0,229,255,0.15); border:1px solid var(--cyan); padding:2px 8px; border-radius:12px; font-size:9.5px; font-weight:700; }
+  .chat-log { flex:1; overflow-y:auto; font-size:11px; line-height:1.4; padding-right:2px; }
+  .msg { margin-bottom:6px; padding:6px 8px; border-radius:10px; }
+  .msg.maya { background:rgba(12,30,58,0.85); border:1px solid rgba(0,229,255,0.25); color:#e8f8ff; }
+  .msg.user { background:rgba(41,121,255,0.25); border:1px solid rgba(41,121,255,0.45); text-align:right; color:#fff; }
+  .msg.sys { background:rgba(139,92,246,0.18); font-size:9.5px; color:#dec9ff; }
+  .typing-line { font-size:9px; color:var(--cyan); margin:2px 0 4px; display:flex; align-items:center; gap:4px; }
+  .inp-row { display:flex; gap:4px; align-items:center; background:rgba(4,12,26,0.9); border:1px solid rgba(0,229,255,0.35); border-radius:18px; padding:3px 4px 3px 9px; }
+  .inp-row input { flex:1; min-width:0; background:none; border:none; color:#fff; font-size:11px; outline:none; }
+  .mic-c { width:26px; height:26px; border-radius:50%; border:1px solid var(--cyan); background:rgba(0,229,255,0.12); color:var(--cyan); font-size:12px; flex-shrink:0; }
+  .send-b { padding:5px 9px; border-radius:14px; border:none; background:linear-gradient(90deg,var(--cyan),var(--violet)); color:#fff; font-size:10px; font-weight:800; flex-shrink:0; }
+
+  .side-mini { display:flex; flex-direction:column; justify-content:space-between; padding:7px; flex:1; }
+  .add-b { width:100%; padding:4px; border-radius:10px; border:1px solid var(--cyan); background:rgba(0,229,255,0.12); color:#fff; font-size:9.5px; font-weight:700; margin-top:4px; }
+  .ftr { display:flex; align-items:center; justify-content:center; gap:8px; padding:4px 10px 6px; font-size:10px; color:#9bdcff; flex-shrink:0; }
   .modal { display:none; position:fixed; inset:0; background:rgba(0,0,0,0.86); z-index:150; align-items:center; justify-content:center; padding:14px; }
-  .modal-box { width:100%; max-width:400px; max-height:84vh; overflow-y:auto; background:#0b1526; border:1px solid var(--cyan); border-radius:14px; padding:16px; }
+  .modal-box { width:100%; max-width:400px; max-height:84vh; overflow-y:auto; background:#091529; border:1px solid var(--cyan); border-radius:14px; padding:15px; }
   .m-hdr { display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; }
-  .m-hdr h3 { font-size:14px; color:var(--cyan); }
-  .m-in,.m-txt,.m-sel { width:100%; padding:9px; border-radius:7px; background:#050b14; border:1px solid var(--border); color:#fff; font-size:12.5px; margin-bottom:8px; }
-  .m-btn { width:100%; padding:10px; background:linear-gradient(90deg,var(--cyan),var(--blue)); color:#04101c; font-weight:800; border:none; border-radius:8px; margin-top:4px; }
-  .list-row { display:flex; justify-content:space-between; align-items:center; background:rgba(255,255,255,0.04); padding:7px 9px; border-radius:7px; margin-bottom:6px; font-size:12px; gap:6px; }
-  .sm-btn { background:rgba(0,229,255,0.15); border:1px solid var(--cyan); color:var(--cyan); padding:2px 6px; border-radius:5px; font-size:10px; }
-  .del-x { background:rgba(255,59,92,0.2); border:1px solid var(--red); color:var(--red); padding:2px 6px; border-radius:5px; font-size:10px; }
-  @keyframes breathe { 0%,100%{transform:scale(1)} 50%{transform:scale(1.04)} }
+  .m-in,.m-txt,.m-sel { width:100%; padding:8px; border-radius:7px; background:#040a16; border:1px solid rgba(0,229,255,0.28); color:#fff; font-size:12.5px; margin-bottom:8px; }
+  .m-btn { width:100%; padding:9px; background:linear-gradient(90deg,var(--cyan),var(--blue)); color:#03101d; font-weight:800; border:none; border-radius:8px; margin-top:4px; }
+  .list-row { display:flex; justify-content:space-between; align-items:center; background:rgba(255,255,255,0.05); padding:7px 8px; border-radius:7px; margin-bottom:6px; font-size:11.5px; gap:6px; }
+  .sm-btn { background:rgba(0,229,255,0.16); border:1px solid var(--cyan); color:var(--cyan); padding:2px 6px; border-radius:5px; font-size:10px; }
+  .del-x { background:rgba(255,59,92,0.2); border:1px solid #ff3b5c; color:#ff3b5c; padding:2px 6px; border-radius:5px; font-size:10px; }
+  @keyframes breathe { 0%,100%{transform:scale(1)} 50%{transform:scale(1.03)} }
 </style>
 </head>
 <body>
   <div class="hdr">
-    <div class="hdr-title">◈ MAYA AI</div>
-    <div class="hdr-right">
-      <div class="pill" id="wakePill"><span class="dot"></span>"Maya"</div>
-      <div class="pill on" id="camPill"><span class="dot"></span>Cam</div>
-      <div class="pill on" id="awarePill"><span class="dot"></span>Live</div>
-      <button class="pill" id="btnMinTop" style="color:var(--cyan);border-color:var(--cyan);">◱ Float</button>
+    <div class="brand">
+      <div class="diamond">◈</div>
+      <div><div class="b-title">MAYA AI</div><div class="b-sub">Your Personal AI Assistant ♡</div></div>
     </div>
+    <div class="online-pill" id="topFacePill">
+      <div style="color:#00e676;font-weight:800;">● Online</div>
+      <div id="faceBadge" style="color:#cfe8ff;">Usama</div>
+    </div>
+    <div class="w-pill">
+      <div><b id="wTemp">--°C</b><br><span id="wCity" style="color:#8ab;">PK</span></div>
+      <div style="border-left:1px solid rgba(255,255,255,0.15);padding-left:6px;"><b id="hClock">--:--</b><br><span id="hDate" style="color:#8ab;">--</span></div>
+    </div>
+    <button class="gear-btn" id="hdrGear">⚙</button>
   </div>
 
-  <div class="dash">
-    <div class="row2">
-      <div class="card">
-        <div class="c-lbl">ASSISTANT MODULES</div>
-        <div class="agent-item" id="agBrief">📰 Daily Briefing</div>
-        <div class="agent-item" id="agMobile">📱 Mobile & Torch Controls</div>
-        <div class="agent-item" id="agDoc">📄 Read Photo / Doc</div>
-      </div>
-      <div class="card online-box">
-        <div class="c-lbl"><span style="color:var(--green);">●</span> SYSTEM AWARENESS</div>
-        <div class="pc-title">MAYA • Pixel/Android</div>
-        <div class="pc-sub" id="statTele">🔋 --% | 🌤 --</div>
-        <div class="face-tag" id="faceBadge">👁 Camera Ready</div>
-      </div>
-    </div>
-
-    <div class="hero-card">
-      <div class="nodes">
-        <button class="n-btn n-chr" id="nodeChr">🎭 CHARACTER</button>
-        <button class="n-btn n-set" id="nodeSet">⚙ SETTING</button>
-        <button class="n-btn n-mem" id="nodeMem">🧠 MEMORIES</button>
-      </div>
-      <svg width="34" height="128" viewBox="0 0 34 128" style="flex-shrink:0;">
-        <path d="M0 20 L14 20 L22 36 L34 36" stroke="#ff3b5c" stroke-width="2" fill="none"/>
-        <path d="M0 64 L34 64" stroke="#2d8cff" stroke-width="2" fill="none"/>
-        <path d="M0 108 L14 108 L22 92 L34 92" stroke="#00e676" stroke-width="2" fill="none"/>
-        <circle cx="32" cy="36" r="2.5" fill="#ff3b5c"/><circle cx="32" cy="64" r="2.5" fill="#2d8cff"/><circle cx="32" cy="92" r="2.5" fill="#00e676"/>
-      </svg>
-      <div class="avatar-side">
-        <div class="holo-frame" id="dashHoloBox">
-          <img id="dashImg" style="display:none;position:absolute;inset:0;width:100%;height:100%;object-fit:cover;mix-blend-mode:screen;animation:breathe 3s ease-in-out infinite;">
-          <canvas id="dashHolo" style="position:relative;width:100%;height:100%;" width="240" height="240"></canvas>
+  <div class="main-grid">
+    <!-- MIDDLE 3 COLUMNS -->
+    <div class="mid-stage">
+      <!-- Left: Modules + Quick Access -->
+      <div class="col">
+        <div class="gbox" style="padding:8px;">
+          <div class="c-title">ASSISTANT MODULES</div>
+          <button class="mod-btn" id="agBrief"><span>📰 Daily Briefing</span><span>›</span></button>
+          <button class="mod-btn" id="agMobile"><span>📱 Mobile & Torch</span><span>›</span></button>
+          <button class="mod-btn" id="agDoc"><span>🖼 Read Photo / Doc</span><span>›</span></button>
+          <button class="mod-btn" id="agVoice"><span>🎙 Voice Assistant</span><span>›</span></button>
         </div>
-        <button class="live-pill" id="btnLivePill"><span class="dot" style="background:#00e676;"></span><span id="dashLiveTxt">Starting...</span></button>
+        <div class="gbox" style="padding:8px;">
+          <div class="c-title">⚡ QUICK ACCESS</div>
+          <div class="qa-grid">
+            <button class="qa-btn" id="qaHome"><div class="qa-ico">🏠</div>Home</button>
+            <button class="qa-btn" id="qaPhone"><div class="qa-ico">📞</div>Phone</button>
+            <button class="qa-btn" id="qaTorch"><div class="qa-ico" id="qaTorchIco">🔦</div>Torch</button>
+            <button class="qa-btn" id="qaApps"><div class="qa-ico">⊞</div>Apps</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Center: Glowing 3D Pedestal Hologram -->
+      <div class="center-holo" id="centerHolo">
+        <div class="holo-wrap">
+          <div class="holo-pedestal"></div>
+          <img id="dashImg" style="display:none;position:absolute;top:6px;width:128px;height:142px;object-fit:cover;border-radius:16px;mix-blend-mode:screen;animation:breathe 3s ease-in-out infinite;">
+          <canvas id="dashHolo" style="position:relative;width:146px;height:166px;" width="292" height="332"></canvas>
+        </div>
+      </div>
+
+      <!-- Right: System Status + Camera + Live Mode + Memories -->
+      <div class="col">
+        <div class="gbox" style="padding:8px;">
+          <div class="c-title"><span style="color:#00e676;">●</span> SYSTEM STATUS</div>
+          <div class="stat-line">🤖 <span id="stAnd">Android</span><br><small id="stMod" style="color:#8ab;">--</small></div>
+          <div class="stat-line">🔋 <span id="stBat">--%</span></div>
+          <div class="bat-bar"><div class="bat-fill" id="batFill"></div></div>
+          <div class="stat-line" style="margin:0;">📶 <span id="stNet">--</span></div>
+        </div>
+        <div class="gbox mini-row" id="camCard">
+          <div><b style="color:var(--cyan);">📷 CAMERA</b><br><small id="camTxt" style="color:#00e676;">Ready ✓</small></div>
+          <span id="camCheck" style="color:#00e676;font-weight:900;">✓</span>
+        </div>
+        <div class="gbox mini-row" id="liveCard">
+          <b style="color:#fff;">🎙 LIVE MODE</b>
+          <div class="sw on" id="liveSw"></div>
+        </div>
+        <div class="gbox mini-row" id="nodeMem">
+          <div><b style="color:var(--cyan);">🧠 MEMORIES</b><br><small id="memCnt" style="color:#fff;font-size:11px;font-weight:700;">0 Saved</small></div>
+          <span>›</span>
+        </div>
       </div>
     </div>
 
-    <div class="row2">
-      <div class="card" id="cardTodo">
-        <div style="display:flex;justify-content:space-between;align-items:center;"><span class="c-lbl" style="margin:0;">TO-DO & REMINDERS</span><span class="plus-pill" id="todoBadge">0</span></div>
-        <div class="sub-big" id="todoPreview">Nothing for today</div>
-        <div class="sub-small">Tap to schedule task</div>
+    <!-- BOTTOM 3 COLUMNS -->
+    <div class="bot-stage">
+      <!-- Left Nav -->
+      <div class="gbox" style="padding:7px;">
+        <button class="nav-btn" id="nodeChr">👑 Character</button>
+        <button class="nav-btn" id="nodeSet">⚙ Settings</button>
+        <button class="nav-btn" id="nodeSkills">🧩 Skills</button>
+        <button class="nav-btn" id="nodeAbout" style="margin:0;">ℹ About MAYA</button>
       </div>
-      <div class="card" id="cardNotes">
-        <div style="display:flex;justify-content:space-between;align-items:center;"><span class="c-lbl" style="margin:0;">NOTES</span><span class="plus-pill">+ New</span></div>
-        <div class="sub-big" id="notePreview">Your notebook</div>
-        <div class="sub-small" id="noteCount">0 notes</div>
-      </div>
-    </div>
 
-    <div class="chat-strip">
-      <div style="display:flex;justify-content:space-between;align-items:center;">
-        <span class="c-lbl" style="margin:0;">CONVERSATION HISTORY</span>
-        <span class="plus-pill" id="btnNewChat" style="border-color:rgba(255,255,255,0.2);color:#fff;">Clear Log</span>
+      <!-- Center Chat -->
+      <div class="gbox chat-card">
+        <div class="chat-top">
+          <span class="maya-chip">MAYA ❤</span>
+          <span id="btnNewChat" style="font-size:9.5px;color:#8ab;cursor:pointer;">Clear</span>
+        </div>
+        <div class="chat-log" id="chatLog"></div>
+        <div class="typing-line" id="typingLine">● <span id="dashLiveTxt">Listening...</span></div>
+        <div class="inp-row">
+          <input type="text" id="cmdInput" placeholder="Usama, likh ya bol kar baat...">
+          <button class="mic-c" id="btnMuteDash">🎤</button>
+          <button class="send-b" id="btnSend">SEND</button>
+        </div>
       </div>
-      <div class="chat-log" id="chatLog"></div>
+
+      <!-- Right To-Do & Notes -->
+      <div class="col">
+        <div class="gbox side-mini" id="cardTodo">
+          <div>
+            <div style="display:flex;justify-content:space-between;"><span class="c-title" style="margin:0;">✅ TO-DO</span><span id="todoBadge" style="color:var(--cyan);font-size:10px;font-weight:800;">0</span></div>
+            <div id="todoPreview" style="font-size:9.5px;color:#9bb;margin-top:3px;">Nothing for today</div>
+          </div>
+          <button class="add-b">+ Add</button>
+        </div>
+        <div class="gbox side-mini" id="cardNotes">
+          <div>
+            <div style="display:flex;justify-content:space-between;"><span class="c-title" style="margin:0;">📝 NOTES</span><span id="noteCount" style="color:var(--cyan);font-size:10px;font-weight:800;">0</span></div>
+            <div id="notePreview" style="font-size:9.5px;color:#9bb;margin-top:3px;">Your notebook</div>
+          </div>
+          <button class="add-b">+ New</button>
+        </div>
+      </div>
     </div>
   </div>
 
-  <div class="input-bar">
-    <input type="text" id="cmdInput" placeholder="Usama, likh kar bhi baat karein...">
-    <button class="ic-btn" id="btnMuteDash">🎙</button>
-    <button class="send-btn" id="btnSend">SEND</button>
-  </div>
-
-  <!-- Full Call View -->
-  <div class="call-screen" id="callScreen">
-    <div style="display:flex;justify-content:space-between;font-size:12px;color:#b7cde0;"><span style="color:#00e676;font-weight:700;">● LIVE VOICE</span><span id="callTimer">00:00</span></div>
-    <div id="callTranscript" style="margin:10px auto 0;background:rgba(255,255,255,0.08);padding:7px 14px;border-radius:18px;font-size:12px;text-align:center;">Listening...</div>
-    <div style="display:flex;flex-direction:column;align-items:center;justify-content:center;flex:1;">
-      <div class="call-ring"><div style="position:relative;width:180px;height:180px;border-radius:50%;overflow:hidden;"><img id="callImg" style="display:none;position:absolute;inset:0;width:100%;height:100%;object-fit:cover;mix-blend-mode:screen;"><canvas id="callHolo" style="position:relative;width:100%;height:100%;" width="280" height="280"></canvas></div></div>
-      <div style="font-size:22px;font-weight:800;letter-spacing:8px;margin-top:12px;">MAYA</div>
-      <div id="callState" style="font-size:12.5px;color:var(--cyan);margin-top:4px;">• Listening</div>
-    </div>
-    <div class="call-actions">
-      <button class="c-act" id="cMute"><div class="c-circle" id="cMuteCircle">🎤</div><span>Mute</span></button>
-      <button class="c-act" id="cCam"><div class="c-circle">📷</div><span>Look</span></button>
-      <button class="c-act" id="cMin"><div class="c-circle">◱</div><span>Minimize</span></button>
-      <button class="c-act" id="cEnd"><div class="c-circle" style="background:#ff4b3a;">⬇</div><span>Dashboard</span></button>
-    </div>
+  <div class="ftr">
+    <svg width="60" height="14" viewBox="0 0 60 14"><path d="M0 7 L18 7 L24 2 L30 12 L36 4 L42 7 L60 7" stroke="#00e5ff" stroke-width="1.5" fill="none"/></svg>
+    <span><b>MAYA</b> • Always With You ♡</span>
+    <svg width="60" height="14" viewBox="0 0 60 14"><path d="M0 7 L18 7 L24 2 L30 12 L36 4 L42 7 L60 7" stroke="#00e5ff" stroke-width="1.5" fill="none"/></svg>
   </div>
 
   <!-- MODALS -->
-  <div class="modal" id="modalMem"><div class="modal-box"><div class="m-hdr"><h3>🧠 PERSISTENT MEMORIES</h3><button class="del-x" data-close="modalMem">✕</button></div><div style="display:flex;gap:6px;margin-bottom:8px;"><input class="m-in" id="newMemIn" placeholder="Nayi memory add karein..." style="margin:0;"><button class="send-btn" id="btnAddMem">ADD</button></div><div id="memList"></div></div></div>
-  <div class="modal" id="modalTodo"><div class="modal-box"><div class="m-hdr"><h3>✅ TO-DO & TIMED REMINDERS</h3><button class="del-x" data-close="modalTodo">✕</button></div><input class="m-in" id="newTodoIn" placeholder="Kaam likhein..."><input class="m-in" id="newTodoMin" type="number" placeholder="Minutes baad yaad dilayein (optional)"><button class="m-btn" id="btnAddTodo">ADD TASK / REMINDER</button><div id="todoList" style="margin-top:10px;"></div></div></div>
-  <div class="modal" id="modalNotes"><div class="modal-box"><div class="m-hdr"><h3>📝 NOTES</h3><button class="del-x" data-close="modalNotes">✕</button></div><div style="display:flex;gap:6px;margin-bottom:8px;"><input class="m-in" id="newNoteIn" placeholder="Note likhein..." style="margin:0;"><button class="send-btn" id="btnAddNote">SAVE</button></div><div id="notesList"></div></div></div>
-  <div class="modal" id="modalChr"><div class="modal-box"><div class="m-hdr"><h3>🎭 CHARACTER & FACE ID</h3><button class="del-x" data-close="modalChr">✕</button></div><input class="m-in" id="chrUser" value="Usama"><input class="m-in" id="chrAge" value="21"><textarea class="m-txt" id="chrCustom" rows="3"></textarea><button class="m-btn" id="btnSaveChr">SAVE CHARACTER</button><button class="m-btn" id="btnEnrollFace" style="background:linear-gradient(90deg,#9d4edd,#2d8cff);color:#fff;margin-top:8px;">📸 Enroll Usama Face (On-Device)</button><button class="m-btn" id="btnEnrollVoice" style="background:linear-gradient(90deg,#00e5ff,#00b894);color:#04101c;margin-top:8px;">🎙 Enroll Usama Voice (3 sec)</button><button class="m-btn" id="btnPickAv" style="background:#10253b;color:#00e5ff;border:1px solid #00e5ff;margin-top:8px;">🖼 Gallery Avatar Lagao</button><button class="m-btn" id="btnResetAv" style="background:none;color:#8ab;border:1px solid rgba(255,255,255,0.15);margin-top:6px;">↺ Default Hologram</button></div></div>
-  <div class="modal" id="modalSet"><div class="modal-box"><div class="m-hdr"><h3>⚙ SECURE SETTINGS</h3><button class="del-x" data-close="modalSet">✕</button></div><label style="font-size:11px;color:#8ab;">Gemini API Key (Android Keystore me Encrypted save hogi):</label><input type="password" class="m-in" id="setGKey" placeholder="AIzaSy..."><label class="list-row" style="margin-bottom:8px;"><span>🔒 Sirf Usama Ki Aawaz Sune (Voice Lock)</span><input type="checkbox" id="chkVoiceLock"></label><label style="font-size:11px;color:#8ab;">Awareness Mode:</label><select class="m-sel" id="setAwareMode"><option value="full">Full (Face + Proactive Talk)</option><option value="quiet">Quiet (Wait for Usama)</option></select><button class="m-btn" id="btnSaveSet">SAVE & START LIVE</button></div></div>
-  <div class="modal" id="modalMobile"><div class="modal-box"><div class="m-hdr"><h3>📱 MOBILE ACCESS & PERMISSIONS</h3><button class="del-x" data-close="modalMobile">✕</button></div><div id="permBox" style="margin-bottom:10px;font-size:12px;"></div><p style="font-size:10.5px;color:#8ab;margin-bottom:8px;">Agar Accessibility gray/locked ho: Phone Settings → Apps → MAYA AI → Upar ⋮ → Allow restricted settings dabayein.</p><button class="m-btn" id="mTorchBtn">🔦 Toggle Flashlight</button><button class="m-btn" id="mWifiBtn" style="margin-top:8px;">📶 Wi-Fi Settings</button><button class="m-btn" id="mYtBtn" style="margin-top:8px;">🎵 Play Song on YouTube</button></div></div>
+  <div class="modal" id="modalMem"><div class="modal-box"><div class="m-hdr"><h3>🧠 MEMORIES</h3><button class="del-x" data-close="modalMem">✕</button></div><div style="display:flex;gap:6px;margin-bottom:8px;"><input class="m-in" id="newMemIn" placeholder="Nayi memory..." style="margin:0;"><button class="send-b" id="btnAddMem">ADD</button></div><div id="memList"></div></div></div>
+  <div class="modal" id="modalTodo"><div class="modal-box"><div class="m-hdr"><h3>✅ TO-DO & REMINDERS</h3><button class="del-x" data-close="modalTodo">✕</button></div><input class="m-in" id="newTodoIn" placeholder="Task likhein..."><input class="m-in" id="newTodoMin" type="number" placeholder="Minutes baad alarm (optional)"><button class="m-btn" id="btnAddTodo">ADD REMINDER</button><div id="todoList" style="margin-top:10px;"></div></div></div>
+  <div class="modal" id="modalNotes"><div class="modal-box"><div class="m-hdr"><h3>📝 NOTES</h3><button class="del-x" data-close="modalNotes">✕</button></div><div style="display:flex;gap:6px;margin-bottom:8px;"><input class="m-in" id="newNoteIn" placeholder="Note..." style="margin:0;"><button class="send-b" id="btnAddNote">SAVE</button></div><div id="notesList"></div></div></div>
+  <div class="modal" id="modalChr"><div class="modal-box"><div class="m-hdr"><h3>👑 CHARACTER & FACE ID</h3><button class="del-x" data-close="modalChr">✕</button></div><input class="m-in" id="chrUser" value="Usama"><input class="m-in" id="chrAge" value="21"><textarea class="m-txt" id="chrCustom" rows="3"></textarea><button class="m-btn" id="btnSaveChr">SAVE CHARACTER</button><button class="m-btn" id="btnEnrollFace" style="background:linear-gradient(90deg,#8b5cf6,#2979ff);color:#fff;margin-top:8px;">📸 Enroll Usama Face</button><button class="m-btn" id="btnEnrollVoice" style="background:linear-gradient(90deg,#00e5ff,#00b894);color:#03101d;margin-top:8px;">🎙 Enroll Usama Voice (3s)</button><button class="m-btn" id="btnPickAv" style="background:#0f243e;color:#00e5ff;border:1px solid #00e5ff;margin-top:8px;">🖼 Gallery Avatar Lagao</button><button class="m-btn" id="btnResetAv" style="background:none;color:#8ab;border:1px solid rgba(255,255,255,0.18);margin-top:6px;">↺ Default Hologram</button></div></div>
+  <div class="modal" id="modalSet"><div class="modal-box"><div class="m-hdr"><h3>⚙ SETTINGS</h3><button class="del-x" data-close="modalSet">✕</button></div><label style="font-size:11px;color:#8ab;">Gemini API Key (Encrypted Keystore):</label><input type="password" class="m-in" id="setGKey" placeholder="AIzaSy..."><button class="m-btn" id="btnSaveSet">SAVE & START LIVE</button></div></div>
+  <div class="modal" id="modalSkills"><div class="modal-box"><div class="m-hdr"><h3>🧩 SKILLS & LIVE CONTROLS</h3><button class="del-x" data-close="modalSkills">✕</button></div><label class="list-row"><span>📷 Live Camera Video Stream (Maya live dekhegi)</span><input type="checkbox" id="chkLiveCam"></label><label class="list-row"><span>👂 "Maya" Wake-Word Standby Mode</span><input type="checkbox" id="chkWake"></label><label class="list-row"><span>🔒 Sirf Usama Ki Aawaz Sune (Voice Lock)</span><input type="checkbox" id="chkVoiceLock"></label><button class="m-btn" id="btnSaveSkills">APPLY SKILLS</button><button class="m-btn" id="btnFloatNow" style="background:#0f243e;color:#00e5ff;border:1px solid #00e5ff;margin-top:8px;">◱ Minimize With Floating Bubble</button></div></div>
+  <div class="modal" id="modalMobile"><div class="modal-box"><div class="m-hdr"><h3>📱 PERMISSIONS & CONTROLS</h3><button class="del-x" data-close="modalMobile">✕</button></div><div id="permBox"></div><button class="m-btn" id="mTorchBtn">🔦 Flashlight ON/OFF</button><button class="m-btn" id="mWifiBtn" style="margin-top:8px;">📶 Wi-Fi Settings</button></div></div>
+  <div class="modal" id="modalApps"><div class="modal-box"><div class="m-hdr"><h3>⊞ INSTALLED APPS</h3><button class="del-x" data-close="modalApps">✕</button></div><div id="appsList"></div></div></div>
+  <div class="modal" id="modalAbout"><div class="modal-box"><div class="m-hdr"><h3>ℹ ABOUT MAYA AI</h3><button class="del-x" data-close="modalAbout">✕</button></div><p style="font-size:12px;line-height:1.5;color:#cfe8ff;"><b>MAYA AI v3.0</b> — Usama's Personal AI Companion.<br>• Brain: Gemini Live 1 (Aoede) + Google Search<br>• Vision: CameraX + ML Kit Face Detection<br>• Storage: SQLite + Android Keystore AES-GCM</p></div></div>
   <div class="modal" id="modalCallConfirm"><div class="modal-box"><div class="m-hdr"><h3>📞 CONFIRM CALL</h3><button class="del-x" data-close="modalCallConfirm">✕</button></div><p id="callConfTxt" style="font-size:13px;margin-bottom:12px;"></p><button class="m-btn" id="btnConfirmCall">YES, CALL NOW</button></div></div>
 <script>
   const hasNative = typeof MayaNative !== 'undefined';
   const $ = id => document.getElementById(id);
   const on = (id, fn) => { const el = $(id); if (el) el.onclick = fn; };
 
-  let awareMode = localStorage.getItem('maya_aware_mode') || 'full';
+  let liveOn = localStorage.getItem('maya_aware_mode') !== 'quiet';
   let wakeWordOn = localStorage.getItem('maya_wake_on') === 'true';
-  let camOn = true, isMuted = false, callSecs = 0, pendingCallNum = '', torchSt = false;
+  let liveCamOn = localStorage.getItem('maya_live_cam') === 'true';
+  let camOn = true, isMuted = false, pendingCallNum = '', torchSt = false, holoMode = '';
   let charCfg = {};
   try { charCfg = JSON.parse(localStorage.getItem('maya_char') || '{}'); } catch(e) {}
   if (!charCfg.userName) charCfg = { userName:'Usama', age:'21', custom:'Hamesha warm, caring Pakistani dost ki tarah Roman Urdu aur English mix me chhote natural jumlon me baat karo.' };
+
+  function updateClock() {
+    const d = new Date();
+    if ($('hClock')) $('hClock').innerText = d.toLocaleTimeString([], { hour:'2-digit', minute:'2-digit' });
+    if ($('hDate')) $('hDate').innerText = d.toLocaleDateString([], { month:'short', day:'numeric', year:'numeric' });
+  }
+  setInterval(updateClock, 1000); updateClock();
 
   function esc(s) { return String(s).replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m])); }
   function addLog(role, text) {
     const log = $('chatLog'); if (!log) return;
     const d = document.createElement('div'); d.className = 'msg ' + role;
-    d.innerHTML = '<b>' + (role==='user'?esc(charCfg.userName):role==='sys'?'SYS':'MAYA') + ':</b> ' + esc(text).replace(/\n/g,'<br>');
+    d.innerHTML = '<b>' + (role==='user'?esc(charCfg.userName):role==='sys'?'SYS':'MAYA ✓') + ':</b> ' + esc(text).replace(/\n/g,'<br>');
     log.appendChild(d); log.scrollTop = log.scrollHeight;
   }
 
   window.setHoloStatus = function(txt, mode = '') {
-    const f = $('dashHoloBox'); if (f) { f.classList.remove('listening','thinking','speaking'); if (mode) f.classList.add(mode); }
-    if ($('callState')) $('callState').innerText = '• ' + txt;
+    holoMode = mode;
     if ($('dashLiveTxt')) $('dashLiveTxt').innerText = txt;
   };
-  window.onTelemetryUpdate = function(j) { try { const d = JSON.parse(j); if ($('statTele')) $('statTele').innerText = `🔋 ${d.battery}% | 📶 ${d.network} | 🌤 ${d.weather}`; } catch(e) {} };
+  window.onTelemetryUpdate = function(j) {
+    try {
+      const d = JSON.parse(j);
+      if ($('wTemp')) $('wTemp').innerText = d.temp || '--°C';
+      if ($('wCity')) $('wCity').innerText = d.city || 'PK';
+      if ($('stAnd')) $('stAnd').innerText = d.androidVer || 'Android';
+      if ($('stMod')) $('stMod').innerText = d.model || 'Mobile';
+      if ($('stBat')) $('stBat').innerText = (d.battery ?? '--') + '%';
+      if ($('batFill') && d.battery != null) $('batFill').style.width = d.battery + '%';
+      if ($('stNet')) $('stNet').innerText = d.network || '--';
+    } catch(e) {}
+  };
   window.onFaceUpdate = function(state, smile) {
-    const map = { 'OWNER_USAMA':'● Usama Verified', 'UNKNOWN_FACE':'👤 Unknown Person', 'FACE_UNENROLLED':'👤 Face Detected (Enroll)', 'NO_FACE':'👁 Looking for Usama', 'CAMERA_OFF':'📷 Camera Off', 'NO_PERMISSION':'📷 Cam Perm Needed' };
-    let txt = map[state] || state;
+    const map = { 'OWNER_USAMA':'Usama Verified', 'UNKNOWN_FACE':'Unknown Face', 'FACE_UNENROLLED':'Face Ready', 'NO_FACE':'Scanning...', 'CAMERA_OFF':'Cam Off', 'NO_PERMISSION':'Cam Blocked' };
+    let txt = map[state] || 'Usama';
     if (state === 'OWNER_USAMA' && smile > 0.75) txt += ' 😊';
     if ($('faceBadge')) $('faceBadge').innerText = txt;
+    if ($('camTxt')) $('camTxt').innerText = state === 'CAMERA_OFF' ? 'Off' : (liveCamOn ? 'Live Stream' : 'Ready ✓');
   };
-  window.onMayaEvent = function(role, text) {
-    if (!text) return; addLog(role, text);
-    if (role === 'user' && $('callTranscript')) $('callTranscript').innerText = '"' + text + '"';
-    else if (role === 'maya' && $('callTranscript')) $('callTranscript').innerText = text;
-    refreshDbViews();
-  };
+  window.onMayaEvent = function(role, text) { if (text) { addLog(role, text); refreshDbViews(); } };
   window.askCallConfirm = function(name, num) {
     pendingCallNum = num;
     if ($('callConfTxt')) $('callConfTxt').innerText = `Kya aap "${name}" (${num}) ko call lagana chahte hain?`;
     if ($('modalCallConfirm')) $('modalCallConfirm').style.display = 'flex';
   };
-  on('btnConfirmCall', () => { if ($('modalCallConfirm')) $('modalCallConfirm').style.display='none'; if (hasNative && pendingCallNum) MayaNative.confirmDial(pendingCallNum); });
+  on('btnConfirmCall', () => { $('modalCallConfirm').style.display='none'; if (hasNative && pendingCallNum) MayaNative.confirmDial(pendingCallNum); });
+
   function refreshDbViews() {
     if (!hasNative) return;
     try {
       const mems = JSON.parse(MayaNative.getMemoriesJson()); window._mems = mems;
+      if ($('memCnt')) $('memCnt').innerText = mems.length + ' Saved';
       if ($('memList')) $('memList').innerHTML = mems.map(m => `<div class="list-row"><span>${esc(m.fact)}</span><div style="display:flex;gap:4px;"><button class="sm-btn" onclick="edMem(${m.id})">✎</button><button class="del-x" onclick="rmMem(${m.id})">✕</button></div></div>`).join('');
       const tds = JSON.parse(MayaNative.getTodosJson());
       if ($('todoBadge')) $('todoBadge').innerText = tds.filter(t=>!t.done).length;
       if ($('todoPreview')) $('todoPreview').innerText = tds.length ? tds[0].task : 'Nothing for today';
       if ($('todoList')) $('todoList').innerHTML = tds.map(t => `<div class="list-row"><span style="${t.done?'text-decoration:line-through;opacity:0.5':''}" onclick="tgTodo(${t.id})">${t.done?'☑':'☐'} ${esc(t.task)}</span><button class="del-x" onclick="rmTodo(${t.id})">✕</button></div>`).join('');
       const nts = JSON.parse(MayaNative.getNotesJson());
+      if ($('noteCount')) $('noteCount').innerText = nts.length;
       if ($('notePreview')) $('notePreview').innerText = nts.length ? nts[0].text : 'Your notebook';
-      if ($('noteCount')) $('noteCount').innerText = nts.length + ' notes';
       if ($('notesList')) $('notesList').innerHTML = nts.map(n => `<div class="list-row"><span>${esc(n.text)}</span><button class="del-x" onclick="rmNote(${n.id})">✕</button></div>`).join('');
     } catch(e) {}
   }
-  window.edMem = id => { const m = (window._mems||[]).find(x=>x.id===id); const n = prompt('Edit memory:', m?m.fact:''); if(n&&n.trim()&&hasNative){MayaNative.updateMemory(id,n.trim()); refreshDbViews();} };
-  window.rmMem = id => { if(hasNative){MayaNative.deleteMemory(id); refreshDbViews();} };
-  window.tgTodo = id => { if(hasNative){MayaNative.toggleTodo(id); refreshDbViews();} };
-  window.rmTodo = id => { if(hasNative){MayaNative.deleteTodo(id); refreshDbViews();} };
-  window.rmNote = id => { if(hasNative){MayaNative.deleteNote(id); refreshDbViews();} };
-
-  function loadPermPanel() {
-    if (!hasNative || !$('permBox')) return;
-    try {
-      const p = JSON.parse(MayaNative.getPermissionsStatus());
-      const row = (ok, lbl, key) => `<div class="list-row"><span>${ok?'✅':'❌'} ${lbl}</span><button class="sm-btn" onclick="MayaNative.openPermSettings('${key}')">${ok?'ON':'ENABLE'}</button></div>`;
-      $('permBox').innerHTML = row(p.acc,'Accessibility (Control)','acc') + row(p.overlay,'Display Over Apps','overlay') + row(p.notif,'Notifications','notif') + row(p.write,'Brightness','write');
-    } catch(e) {}
-  }
-
+  window.edMem = id => { const m=(window._mems||[]).find(x=>x.id===id); const n=prompt('Edit memory:',m?m.fact:''); if(n&&n.trim()&&hasNative){MayaNative.updateMemory(id,n.trim());refreshDbViews();} };
+  window.rmMem = id => { if(hasNative){MayaNative.deleteMemory(id);refreshDbViews();} };
+  window.tgTodo = id => { if(hasNative){MayaNative.toggleTodo(id);refreshDbViews();} };
+  window.rmTodo = id => { if(hasNative){MayaNative.deleteTodo(id);refreshDbViews();} };
+  window.rmNote = id => { if(hasNative){MayaNative.deleteNote(id);refreshDbViews();} };
   window.tryAutoLive = function() {
     if (!hasNative) return;
     if (!MayaNative.hasGeminiKey()) {
-      if ($('dashLiveTxt')) $('dashLiveTxt').innerText = 'Add API Key';
-      addLog('sys', 'Shuru karne ke liye "⚙ SETTING" me apni Gemini API Key save karein.');
+      if ($('dashLiveTxt')) $('dashLiveTxt').innerText = 'Add API Key in Settings';
+      addLog('sys', 'Shuru karne ke liye "⚙ Settings" me Gemini API Key save karein.');
       return;
     }
     if (MayaNative.setVoiceLock) MayaNative.setVoiceLock(localStorage.getItem('maya_vlock') === 'true');
-    if (awareMode === 'full') {
-      if (wakeWordOn && MayaNative.setWakeMode) {
-        if ($('wakePill')) $('wakePill').classList.add('on');
-        MayaNative.setWakeMode(true, JSON.stringify({ charCfg, camOn }));
-      } else {
-        MayaNative.startLiveCall(JSON.stringify({ charCfg, camOn }));
-      }
-    } else if ($('dashLiveTxt')) $('dashLiveTxt').innerText = 'Quiet Mode';
+    if (MayaNative.setLiveCamStream) MayaNative.setLiveCamStream(liveCamOn);
+    if (liveOn) {
+      $('liveSw').classList.add('on');
+      if (wakeWordOn && MayaNative.setWakeMode) MayaNative.setWakeMode(true, JSON.stringify({ charCfg, camOn }));
+      else MayaNative.startLiveCall(JSON.stringify({ charCfg, camOn }));
+    } else { $('liveSw').classList.remove('on'); $('dashLiveTxt').innerText = 'Live Off'; }
   };
 
-  function loadSavedHistory() {
-    if (!hasNative || !$('chatLog')) return;
-    try {
-      const hist = JSON.parse(MayaNative.getRecentHistoryJson());
-      $('chatLog').innerHTML = ''; hist.forEach(m => addLog(m.role, m.text));
-    } catch(e) {}
+  function loadPermPanel() {
+    if (!hasNative || !$('permBox')) return;
+    const p = JSON.parse(MayaNative.getPermissionsStatus());
+    const r = (ok, l, k) => `<div class="list-row"><span>${ok?'✅':'❌'} ${l}</span><button class="sm-btn" onclick="MayaNative.openPermSettings('${k}')">${ok?'ON':'ENABLE'}</button></div>`;
+    $('permBox').innerHTML = r(p.acc,'Accessibility (Scroll/Click/Home)','acc') + r(p.overlay,'Display Over Apps','overlay') + r(p.notif,'Notifications','notif') + r(p.write,'Brightness','write');
   }
+
   document.querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>{ const m=$(b.dataset.close); if(m) m.style.display='none'; });
-  on('nodeChr', () => { if($('chrUser')) $('chrUser').value=charCfg.userName; if($('chrAge')) $('chrAge').value=charCfg.age; if($('chrCustom')) $('chrCustom').value=charCfg.custom; $('modalChr').style.display='flex'; });
-  on('nodeSet', () => { if($('setGKey')) $('setGKey').value=''; if($('setAwareMode')) $('setAwareMode').value=awareMode; if($('chkVoiceLock')) $('chkVoiceLock').checked=localStorage.getItem('maya_vlock')==='true'; $('modalSet').style.display='flex'; });
+  on('nodeChr', () => { $('chrUser').value=charCfg.userName; $('chrAge').value=charCfg.age; $('chrCustom').value=charCfg.custom; $('modalChr').style.display='flex'; });
+  on('nodeSet', () => { $('setGKey').value=''; $('modalSet').style.display='flex'; });
+  on('hdrGear', () => { $('setGKey').value=''; $('modalSet').style.display='flex'; });
   on('nodeMem', () => { refreshDbViews(); $('modalMem').style.display='flex'; });
+  on('nodeAbout', () => { $('modalAbout').style.display='flex'; });
+  on('nodeSkills', () => { $('chkLiveCam').checked=liveCamOn; $('chkWake').checked=wakeWordOn; $('chkVoiceLock').checked=localStorage.getItem('maya_vlock')==='true'; $('modalSkills').style.display='flex'; });
   on('cardTodo', () => { refreshDbViews(); $('modalTodo').style.display='flex'; });
   on('cardNotes', () => { refreshDbViews(); $('modalNotes').style.display='flex'; });
   on('agMobile', () => { loadPermPanel(); $('modalMobile').style.display='flex'; });
   on('agDoc', () => { if(hasNative && MayaNative.pickDocToRead) MayaNative.pickDocToRead(); });
   on('agBrief', () => { if(hasNative) MayaNative.sendTypedText('web_search use karke aaj ki Pakistan aur World ki 3 taza khabrein, aaj ka weather, aur mere pending tasks ki Daily Briefing do.'); });
-  on('mTorchBtn', () => { torchSt=!torchSt; if(hasNative) MayaNative.runQuickAction('TORCH_'+(torchSt?'ON':'OFF'), ''); });
-  on('mWifiBtn', () => { if(hasNative) MayaNative.runQuickAction('WIFI_SETTINGS', ''); });
-  on('mYtBtn', () => { const q=prompt('Kaunsa song play karna hai?'); if(q&&hasNative) MayaNative.runQuickAction('PLAY_YOUTUBE', q); });
-  on('btnAddMem', () => { const i=$('newMemIn'); if(i&&i.value.trim()&&hasNative){MayaNative.addMemory(i.value.trim());i.value='';refreshDbViews();} });
-  on('btnAddTodo', () => { const i=$('newTodoIn'), m=$('newTodoMin'); if(i&&i.value.trim()&&hasNative){MayaNative.addTodo(i.value.trim(), parseInt((m&&m.value)||'0')||0);i.value='';if(m)m.value='';refreshDbViews();} });
-  on('btnAddNote', () => { const i=$('newNoteIn'); if(i&&i.value.trim()&&hasNative){MayaNative.addNote(i.value.trim());i.value='';refreshDbViews();} });
-  on('btnSaveChr', () => { charCfg={userName:($('chrUser')?$('chrUser').value.trim():'')||'Usama', age:($('chrAge')?$('chrAge').value.trim():'')||'21', custom:$('chrCustom')?$('chrCustom').value.trim():''}; localStorage.setItem('maya_char',JSON.stringify(charCfg)); $('modalChr').style.display='none'; });
-  on('btnEnrollFace', () => { $('modalChr').style.display='none'; if(hasNative) MayaNative.enrollOwnerFace(); });
-  on('btnEnrollVoice', () => { $('modalChr').style.display='none'; if(hasNative && MayaNative.enrollOwnerVoice) MayaNative.enrollOwnerVoice(); });
-  on('btnSaveSet', () => {
-    const k=$('setGKey')?$('setGKey').value.trim():'';
-    if($('chkVoiceLock')) { const vl=$('chkVoiceLock').checked; localStorage.setItem('maya_vlock',vl); if(hasNative&&MayaNative.setVoiceLock) MayaNative.setVoiceLock(vl); }
-    awareMode=$('setAwareMode')?$('setAwareMode').value:'full'; localStorage.setItem('maya_aware_mode',awareMode);
-    if(k&&hasNative) MayaNative.saveGeminiKey(k);
-    $('modalSet').style.display='none';
-    if(hasNative) { MayaNative.endLiveCall(); setTimeout(window.tryAutoLive, 350); }
-  });
-  on('btnLivePill', () => $('callScreen').classList.add('active'));
-  on('dashHoloBox', () => $('callScreen').classList.add('active'));
-  on('cEnd', () => $('callScreen').classList.remove('active'));
-  on('cMin', () => { if(hasNative) MayaNative.minimizeWithBubble(); });
-  on('btnMinTop', () => { if(hasNative) MayaNative.minimizeWithBubble(); });
-  function toggleMute() { isMuted=!isMuted; if($('cMuteCircle')) $('cMuteCircle').classList.toggle('on',isMuted); if($('btnMuteDash')) $('btnMuteDash').innerText=isMuted?'🔇':'🎙'; if(hasNative) MayaNative.setLiveMute(isMuted); }
-  on('cMute', toggleMute); on('btnMuteDash', toggleMute);
-  on('cCam', () => { if(hasNative) MayaNative.sendLiveCamSnap(); });
-  on('wakePill', () => { wakeWordOn=!wakeWordOn; localStorage.setItem('maya_wake_on',wakeWordOn); $('wakePill').classList.toggle('on',wakeWordOn); if(hasNative&&MayaNative.setWakeMode) MayaNative.setWakeMode(wakeWordOn, JSON.stringify({charCfg,camOn})); addLog('sys', wakeWordOn?'👂 Wake Mode ON: "Maya" bol kar active karein!':'👂 Always Live mode.'); });
-  on('camPill', () => { camOn=!camOn; $('camPill').classList.toggle('on',camOn); if(hasNative) MayaNative.setCameraActive(camOn); });
-  on('awarePill', () => { awareMode=awareMode==='full'?'quiet':'full'; localStorage.setItem('maya_aware_mode',awareMode); $('awarePill').classList.toggle('on',awareMode==='full'); if(hasNative){ if(awareMode==='full') window.tryAutoLive(); else MayaNative.endLiveCall(); } });
-  on('btnSend', () => { const i=$('cmdInput'), t=i?i.value.trim():''; if(!t) return; i.value=''; addLog('user',t); if(hasNative) MayaNative.sendTypedText(t); });
-  if($('cmdInput')) $('cmdInput').addEventListener('keypress', e => { if(e.key==='Enter' && $('btnSend')) $('btnSend').click(); });
-  on('btnNewChat', () => { if(hasNative) MayaNative.clearHistory(); if($('chatLog')) $('chatLog').innerHTML=''; });
+  on('agVoice', () => { if(hasNative) window.tryAutoLive(); });
 
-  function applyAvatarImg(src) { const d=$('dashImg'),c=$('callImg'); if(src){if(d){d.src=src;d.style.display='block';}if(c){c.src=src;c.style.display='block';}}else{if(d)d.style.display='none';if(c)c.style.display='none';} }
-  window.setCustomAvatar = function(b64) { localStorage.setItem('maya_avatar_img',b64); applyAvatarImg(b64); if($('modalChr')) $('modalChr').style.display='none'; };
+  on('qaHome', () => { if(hasNative) MayaNative.runQuickAction('GO_HOME', ''); });
+  on('qaPhone', () => { if(hasNative && MayaNative.openDialer) MayaNative.openDialer(); });
+  on('qaTorch', () => { torchSt=!torchSt; $('qaTorchIco').classList.toggle('on',torchSt); if(hasNative) MayaNative.runQuickAction('TORCH_'+(torchSt?'ON':'OFF'), ''); });
+  on('qaApps', () => {
+    if (!hasNative || !MayaNative.getInstalledAppsJson) return;
+    const apps = JSON.parse(MayaNative.getInstalledAppsJson());
+    $('appsList').innerHTML = apps.map(a => `<div class="list-row"><span>${esc(a.name)}</span><button class="sm-btn" onclick="MayaNative.launchPackage('${esc(a.pkg)}')">OPEN</button></div>`).join('');
+    $('modalApps').style.display = 'flex';
+  });
+
+  on('camCard', () => { camOn=!camOn; $('camCheck').innerText=camOn?'✓':'✕'; $('camTxt').innerText=camOn?(liveCamOn?'Live Stream':'Ready ✓'):'Off'; if(hasNative) MayaNative.setCameraActive(camOn); });
+  on('liveCard', () => { liveOn=!liveOn; localStorage.setItem('maya_aware_mode', liveOn?'full':'quiet'); $('liveSw').classList.toggle('on',liveOn); if(hasNative){ if(liveOn) window.tryAutoLive(); else MayaNative.endLiveCall(); } });
+  on('centerHolo', () => { if(hasNative) MayaNative.sendLiveCamSnap(); addLog('sys','👁 Live camera frame sent to Maya!'); });
+
+  on('mTorchBtn', () => $('qaTorch').click());
+  on('mWifiBtn', () => { if(hasNative) MayaNative.runQuickAction('WIFI_SETTINGS',''); });
+  on('btnAddMem', () => { const i=$('newMemIn'); if(i.value.trim()&&hasNative){MayaNative.addMemory(i.value.trim());i.value='';refreshDbViews();} });
+  on('btnAddTodo', () => { const i=$('newTodoIn'),m=$('newTodoMin'); if(i.value.trim()&&hasNative){MayaNative.addTodo(i.value.trim(),parseInt(m.value||'0')||0);i.value='';m.value='';refreshDbViews();} });
+  on('btnAddNote', () => { const i=$('newNoteIn'); if(i.value.trim()&&hasNative){MayaNative.addNote(i.value.trim());i.value='';refreshDbViews();} });
+  on('btnSaveChr', () => { charCfg={userName:$('chrUser').value.trim()||'Usama', age:$('chrAge').value.trim()||'21', custom:$('chrCustom').value.trim()}; localStorage.setItem('maya_char',JSON.stringify(charCfg)); $('modalChr').style.display='none'; });
+  on('btnEnrollFace', () => { $('modalChr').style.display='none'; if(hasNative) MayaNative.enrollOwnerFace(); });
+  on('btnEnrollVoice', () => { $('modalChr').style.display='none'; if(hasNative&&MayaNative.enrollOwnerVoice) MayaNative.enrollOwnerVoice(); });
+  on('btnSaveSet', () => { const k=$('setGKey').value.trim(); if(k&&hasNative) MayaNative.saveGeminiKey(k); $('modalSet').style.display='none'; if(hasNative){MayaNative.endLiveCall(); setTimeout(window.tryAutoLive,350);} });
+  on('btnSaveSkills', () => {
+    liveCamOn=$('chkLiveCam').checked; localStorage.setItem('maya_live_cam',liveCamOn);
+    wakeWordOn=$('chkWake').checked; localStorage.setItem('maya_wake_on',wakeWordOn);
+    const vl=$('chkVoiceLock').checked; localStorage.setItem('maya_vlock',vl);
+    if(hasNative){ if(MayaNative.setLiveCamStream) MayaNative.setLiveCamStream(liveCamOn); if(MayaNative.setVoiceLock) MayaNative.setVoiceLock(vl); if(MayaNative.setWakeMode) MayaNative.setWakeMode(wakeWordOn, JSON.stringify({charCfg,camOn})); }
+    $('camTxt').innerText = camOn?(liveCamOn?'Live Stream':'Ready ✓'):'Off';
+    $('modalSkills').style.display='none';
+  });
+  on('btnFloatNow', () => { $('modalSkills').style.display='none'; if(hasNative) MayaNative.minimizeWithBubble(); });
+  on('btnMuteDash', () => { isMuted=!isMuted; $('btnMuteDash').innerText=isMuted?'🔇':'🎤'; if(hasNative) MayaNative.setLiveMute(isMuted); });
+  on('btnSend', () => { const i=$('cmdInput'), t=i.value.trim(); if(!t) return; i.value=''; addLog('user',t); if(hasNative) MayaNative.sendTypedText(t); });
+  if($('cmdInput')) $('cmdInput').addEventListener('keypress', e => { if(e.key==='Enter') $('btnSend').click(); });
+  on('btnNewChat', () => { if(hasNative) MayaNative.clearHistory(); $('chatLog').innerHTML=''; });
+
+  function applyAvatarImg(src) { const d=$('dashImg'); if(d){ if(src){d.src=src;d.style.display='block';}else d.style.display='none'; } }
+  window.setCustomAvatar = function(b64) { localStorage.setItem('maya_avatar_img',b64); applyAvatarImg(b64); $('modalChr').style.display='none'; };
   on('btnPickAv', () => { if(hasNative) MayaNative.pickAvatar(); });
   on('btnResetAv', () => { localStorage.removeItem('maya_avatar_img'); applyAvatarImg(''); });
   applyAvatarImg(localStorage.getItem('maya_avatar_img')||'');
 
-  function startStonicHologram(id) {
-    const cv=$(id); if(!cv) return;
+  function startHolo() {
+    const cv=$('dashHolo'); if(!cv) return;
     const ctx=cv.getContext('2d'), W=cv.width, H=cv.height, sc=W/200, pts=[];
-    for(let i=0;i<160;i++) pts.push({bx:40+Math.random()*120, by:30+Math.random()*145, r:0.4+Math.random()*0.9, ph:Math.random()*6.28});
+    for(let i=0;i<180;i++) pts.push({bx:34+Math.random()*132, by:24+Math.random()*170, r:0.4+Math.random()*0.9, ph:Math.random()*6.28});
     let t=0;
     function draw() {
-      const box=$('dashHoloBox'), sp=box&&box.classList.contains('speaking'), th=box&&box.classList.contains('thinking');
-      const hasCustom=!!localStorage.getItem('maya_avatar_img');
+      const sp=holoMode==='speaking', th=holoMode==='thinking', hasCustom=!!localStorage.getItem('maya_avatar_img');
       t += sp?0.09:(th?0.06:0.025); ctx.clearRect(0,0,W,H); ctx.save(); ctx.scale(sc,sc); ctx.globalCompositeOperation='lighter';
       if(!hasCustom) {
-        const c1=th?'rgba(157,78,221,0.38)':'rgba(0,230,255,0.34)';
-        const bg=ctx.createRadialGradient(100,88,6,100,88,86); bg.addColorStop(0,c1); bg.addColorStop(1,'rgba(0,0,0,0)');
-        ctx.fillStyle=bg; ctx.beginPath(); ctx.arc(100,88,86,0,6.28); ctx.fill();
+        const bg=ctx.createRadialGradient(100,92,8,100,92,90); bg.addColorStop(0,th?'rgba(139,92,246,0.45)':'rgba(0,229,255,0.4)'); bg.addColorStop(1,'rgba(0,0,0,0)');
+        ctx.fillStyle=bg; ctx.beginPath(); ctx.arc(100,92,90,0,6.28); ctx.fill();
         ctx.save(); ctx.filter='blur(6px)';
-        const g=ctx.createLinearGradient(100,32,100,178); g.addColorStop(0,'rgba(200,255,255,0.75)'); g.addColorStop(0.5,th?'rgba(157,78,221,0.5)':'rgba(0,215,255,0.42)'); g.addColorStop(1,'rgba(0,90,255,0)');
-        ctx.fillStyle=g; ctx.beginPath(); ctx.moveTo(100,34); ctx.bezierCurveTo(64,34,48,66,46,104); ctx.bezierCurveTo(44,126,56,136,68,128); ctx.bezierCurveTo(60,144,46,162,46,180); ctx.lineTo(154,180); ctx.bezierCurveTo(154,162,140,144,132,128); ctx.bezierCurveTo(144,136,156,126,154,104); ctx.bezierCurveTo(152,66,136,34,100,34); ctx.fill(); ctx.restore();
+        const g=ctx.createLinearGradient(100,26,100,192); g.addColorStop(0,'rgba(220,255,255,0.85)'); g.addColorStop(0.5,th?'rgba(139,92,246,0.55)':'rgba(0,210,255,0.48)'); g.addColorStop(1,'rgba(0,90,255,0)');
+        ctx.fillStyle=g; ctx.beginPath(); ctx.moveTo(100,28); ctx.bezierCurveTo(64,28,46,62,44,104); ctx.bezierCurveTo(42,130,56,140,68,130); ctx.bezierCurveTo(58,148,44,170,46,192); ctx.lineTo(154,192); ctx.bezierCurveTo(156,170,142,148,132,130); ctx.bezierCurveTo(144,140,158,130,156,104); ctx.bezierCurveTo(154,62,136,28,100,28); ctx.fill(); ctx.restore();
       }
-      for(const p of pts){ const a=(hasCustom?0.12:0.22)+0.65*Math.abs(Math.sin(t*1.4+p.ph)); ctx.fillStyle=a>0.72?`rgba(255,255,255,${a})`:(th?`rgba(180,120,255,${a})`:`rgba(0,235,255,${a})`); ctx.beginPath(); ctx.arc(p.bx+Math.sin(t+p.ph)*2, p.by-((t*8+p.ph*8)%20-10)*0.4, p.r, 0, 6.28); ctx.fill(); }
+      ctx.strokeStyle='rgba(0,229,255,0.35)'; ctx.lineWidth=1.2;
+      ctx.beginPath(); ctx.ellipse(100,136,78,18,Math.sin(t*0.5)*0.12,0,6.28); ctx.stroke();
+      for(const p of pts){ const a=(hasCustom?0.15:0.25)+0.65*Math.abs(Math.sin(t*1.4+p.ph)); ctx.fillStyle=a>0.75?`rgba(255,255,255,${a})`:`rgba(0,229,255,${a})`; ctx.beginPath(); ctx.arc(p.bx+Math.sin(t+p.ph)*2, p.by-((t*8+p.ph*8)%22-11)*0.4, p.r, 0, 6.28); ctx.fill(); }
       ctx.restore(); requestAnimationFrame(draw);
     }
     draw();
   }
-  startStonicHologram('dashHolo'); startStonicHologram('callHolo');
-  if (wakeWordOn && $('wakePill')) $('wakePill').classList.add('on');
-  loadSavedHistory(); refreshDbViews();
-  setInterval(()=>{ callSecs++; const m=String(Math.floor(callSecs/60)).padStart(2,'0'), s=String(callSecs%60).padStart(2,'0'); if($('callTimer')) $('callTimer').innerText=m+':'+s; },1000);
-  if (hasNative) MayaNative.refreshTelemetry();
+  startHolo();
+  if (hasNative) { try { const h=JSON.parse(MayaNative.getRecentHistoryJson()); $('chatLog').innerHTML=''; h.forEach(m=>addLog(m.role,m.text)); } catch(e){} MayaNative.refreshTelemetry(); }
+  refreshDbViews();
   setTimeout(window.tryAutoLive, 1100);
 </script>
 </body>
