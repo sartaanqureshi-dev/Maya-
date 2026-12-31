@@ -27,8 +27,8 @@
   .gear-btn { width:26px; height:26px; border-radius:50%; border:1px solid var(--cyan); background:rgba(0,229,255,0.12); color:var(--cyan); font-size:12px; flex-shrink:0; }
 
   .main-grid { flex:1; display:flex; flex-direction:column; gap:6px; padding:6px; overflow:hidden; }
-  .mid-stage { flex:1.35; display:grid; grid-template-columns:1fr 1.25fr 0.96fr; gap:6px; align-items:center; min-height:0; }
-  .col { display:flex; flex-direction:column; gap:5px; height:100%; justify-content:space-between; }
+  .mid-stage { flex:1.18; display:grid; grid-template-columns:0.96fr 1.38fr 0.94fr; gap:5px; align-items:stretch; min-height:0; }
+  .col { display:flex; flex-direction:column; gap:6px; height:100%; justify-content:center; }
   .c-title { font-size:8px; font-weight:800; letter-spacing:0.7px; color:var(--cyan); margin-bottom:4px; text-transform:uppercase; white-space:nowrap; }
   .mod-btn { display:flex; justify-content:space-between; align-items:center; width:100%; padding:6px 7px; margin-bottom:4px; border-radius:8px; border:1px solid rgba(0,229,255,0.25); background:rgba(6,18,38,0.82); color:#e6f4ff; font-size:9px; text-align:left; }
   .mod-btn:last-child { margin-bottom:0; }
@@ -39,12 +39,12 @@
 
   /* Majestic Seamless Hologram + 3-Ring Pedestal */
   .center-holo { height:100%; display:flex; flex-direction:column; align-items:center; justify-content:center; position:relative; cursor:pointer; }
-  .holo-wrap { position:relative; width:100%; height:100%; min-height:210px; display:flex; align-items:center; justify-content:center; }
+  .holo-wrap { position:relative; width:100%; height:100%; min-height:220px; display:flex; align-items:flex-end; justify-content:center; }
   .holo-beam { position:absolute; bottom:24px; width:126px; height:140px; background:linear-gradient(to top, rgba(0,229,255,0.32), rgba(0,140,255,0.06) 65%, transparent); clip-path:polygon(15% 100%, 85% 100%, 100% 0%, 0% 0%); pointer-events:none; }
-  .ped-outer { position:absolute; bottom:6px; width:146px; height:32px; border-radius:50%; border:1.5px solid rgba(0,229,255,0.75); box-shadow:0 0 22px rgba(0,229,255,0.55), inset 0 0 14px rgba(0,229,255,0.4); background:radial-gradient(ellipse at center, rgba(0,229,255,0.45), rgba(0,100,255,0.12) 65%, transparent); }
-  .ped-mid { position:absolute; bottom:10px; width:116px; height:22px; border-radius:50%; border:1.5px solid rgba(150,250,255,0.85); box-shadow:0 0 12px var(--cyan); }
-  .ped-core { position:absolute; bottom:15px; width:76px; height:12px; border-radius:50%; background:radial-gradient(ellipse at center, #ffffff, var(--cyan) 60%, transparent); box-shadow:0 0 16px #fff, 0 0 28px var(--cyan); }
-  .holo-photo { display:none; position:absolute; bottom:18px; width:144px; height:195px; object-fit:cover; mix-blend-mode:screen; -webkit-mask-image:radial-gradient(ellipse 68% 72% at 50% 46%, #000 50%, transparent 94%); mask-image:radial-gradient(ellipse 68% 72% at 50% 46%, #000 50%, transparent 94%); animation:breathe 3s ease-in-out infinite; }
+  .ped-outer { position:absolute; bottom:0px; width:154px; height:30px; border-radius:50%; border:1.5px solid rgba(0,229,255,0.75); box-shadow:0 0 22px rgba(0,229,255,0.55), inset 0 0 14px rgba(0,229,255,0.4); background:radial-gradient(ellipse at center, rgba(0,229,255,0.45), rgba(0,100,255,0.12) 65%, transparent); }
+  .ped-mid { position:absolute; bottom:4px; width:122px; height:20px; border-radius:50%; border:1.5px solid rgba(150,250,255,0.85); box-shadow:0 0 12px var(--cyan); }
+  .ped-core { position:absolute; bottom:8px; width:80px; height:11px; border-radius:50%; background:radial-gradient(ellipse at center, #ffffff, var(--cyan) 60%, transparent); box-shadow:0 0 16px #fff, 0 0 28px var(--cyan); }
+  .holo-photo { display:none; position:absolute; bottom:10px; width:100%; height:94%; object-fit:cover; object-position:top center; mix-blend-mode:screen; -webkit-mask-image:radial-gradient(ellipse 68% 72% at 50% 46%, #000 50%, transparent 94%); mask-image:radial-gradient(ellipse 68% 72% at 50% 46%, #000 50%, transparent 94%); animation:breathe 3s ease-in-out infinite; }
 
   .stat-line { font-size:9px; color:#fff; margin-bottom:4px; display:flex; align-items:center; gap:5px; white-space:nowrap; }
   .bat-bar { width:100%; height:4px; border-radius:4px; background:rgba(255,255,255,0.12); overflow:hidden; margin-bottom:4px; }
@@ -55,8 +55,10 @@
   .sw.on { background:var(--cyan); } .sw.on::after { left:14px; }
 
   /* Compact Bottom Section (Reference Proportions!) */
-  .bot-stage { flex:0.88; display:grid; grid-template-columns:0.72fr 1.85fr 0.78fr; gap:6px; min-height:0; }
-  .nav-col { display:flex; flex-direction:column; justify-content:space-between; padding:6px; }
+  .bot-stage { flex:0.82; display:grid; grid-template-columns:0.72fr 1.85fr 0.78fr; gap:6px; min-height:0; }
+  .nav-col { display:flex; flex-direction:column; justify-content:center; gap:6px; padding:6px; }
+  .m-row { display:flex; align-items:flex-start; gap:5px; }
+  .m-av { width:22px; height:22px; border-radius:50%; object-fit:cover; border:1px solid var(--cyan); flex-shrink:0; margin-top:2px; }
   .nav-btn { display:flex; align-items:center; gap:4px; width:100%; padding:6px 5px; border-radius:8px; border:1px solid rgba(0,229,255,0.22); background:rgba(7,18,38,0.85); color:#e6f4ff; font-size:9px; text-align:left; white-space:nowrap; }
   .chat-card { display:flex; flex-direction:column; padding:6px 7px; border-color:rgba(139,92,246,0.5); overflow:hidden; min-height:0; }
   .chat-top { display:flex; justify-content:space-between; align-items:center; margin-bottom:4px; }
@@ -131,7 +133,7 @@
           <div class="ped-mid"></div>
           <div class="ped-core"></div>
           <img id="dashImg" class="holo-photo">
-          <canvas id="dashHolo" style="position:relative;width:146px;height:210px;" width="292" height="420"></canvas>
+          <canvas id="dashHolo" style="position:relative;width:100%;height:100%;pointer-events:none;" width="300" height="420"></canvas>
         </div>
       </div>
 
@@ -168,8 +170,8 @@
 
       <div class="gbox chat-card">
         <div class="chat-top">
-          <span class="maya-chip">MAYA ❤</span>
           <span id="btnNewChat" style="font-size:9px;color:#8ab;cursor:pointer;">Clear</span>
+          <span class="maya-chip">MAYA ❤</span>
         </div>
         <div class="chat-log" id="chatLog"></div>
         <div class="typing-line">● <span id="dashLiveTxt">Listening...</span></div>
@@ -240,7 +242,7 @@
   function addLog(role, text) {
     const log = $('chatLog'); if (!log) return;
     const d = document.createElement('div'); d.className = 'msg ' + role;
-    d.innerHTML = '<b>' + (role==='user'?esc(charCfg.userName):role==='sys'?'SYS':'MAYA ✓') + ':</b> ' + esc(text).replace(/\n/g,'<br>');
+    const av=localStorage.getItem('maya_avatar_img'); const body='<b>'+(role==='user'?esc(charCfg.userName):role==='sys'?'SYS':'MAYA ✓')+':</b> '+esc(text).replace(/\n/g,'<br>'); d.innerHTML=(role==='maya'&&av)?`<div class="m-row"><img class="m-av" src="${av}"><div>${body}</div></div>`:body;
     log.appendChild(d); log.scrollTop = log.scrollHeight;
   }
 
@@ -392,7 +394,7 @@
         ctx.fillStyle=g; ctx.beginPath(); ctx.moveTo(100,28); ctx.bezierCurveTo(64,28,46,62,44,104); ctx.bezierCurveTo(42,130,56,140,68,130); ctx.bezierCurveTo(58,148,44,170,46,192); ctx.lineTo(154,192); ctx.bezierCurveTo(156,170,142,148,132,130); ctx.bezierCurveTo(144,140,158,130,156,104); ctx.bezierCurveTo(154,62,136,28,100,28); ctx.fill(); ctx.restore();
       }
       ctx.strokeStyle='rgba(0,229,255,0.35)'; ctx.lineWidth=1.2;
-      ctx.beginPath(); ctx.ellipse(100,136,78,18,Math.sin(t*0.5)*0.12,0,6.28); ctx.stroke();
+      ctx.beginPath(); ctx.ellipse(100,164,80,16,Math.sin(t*0.5)*0.10,0,6.28); ctx.stroke();
       for(const p of pts){ const a=(hasCustom?0.15:0.25)+0.65*Math.abs(Math.sin(t*1.4+p.ph)); ctx.fillStyle=a>0.75?`rgba(255,255,255,${a})`:`rgba(0,229,255,${a})`; ctx.beginPath(); ctx.arc(p.bx+Math.sin(t+p.ph)*2, p.by-((t*8+p.ph*8)%22-11)*0.4, p.r, 0, 6.28); ctx.fill(); }
       ctx.restore(); requestAnimationFrame(draw);
     }
