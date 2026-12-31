@@ -84,7 +84,7 @@ class MayaFaceEngine(
             val bmp = Bitmap.createBitmap(rawBmp, 0, 0, rawBmp.width, rawBmp.height, mat, true)
             if (rawBmp != bmp) rawBmp.recycle()
 
-            val small = Bitmap.createScaledBitmap(bmp, 320, (320f * bmp.height / bmp.width).toInt().coerceAtLeast(180), true)
+            val small = Bitmap.createScaledBitmap(bmp, 640, (640f * bmp.height / bmp.width).toInt().coerceAtLeast(180), true)
             val baos = ByteArrayOutputStream()
             small.compress(Bitmap.CompressFormat.JPEG, 78, baos)
             val b64 = Base64.encodeToString(baos.toByteArray(), Base64.NO_WRAP)

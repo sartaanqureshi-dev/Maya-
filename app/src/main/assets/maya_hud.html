@@ -5,68 +5,76 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 <title>MAYA AI</title>
 <style>
-  :root { --bg:#030814; --card:rgba(8,20,42,0.72); --cyan:#00e5ff; --blue:#2979ff; --violet:#8b5cf6; --green:#00e676; --text:#eaf6ff; --muted:#7ea0c4; }
+  :root { --bg:#030814; --card:rgba(8,20,42,0.74); --cyan:#00e5ff; --blue:#2979ff; --violet:#8b5cf6; --green:#00e676; --text:#eaf6ff; --muted:#7ea0c4; }
   * { box-sizing:border-box; margin:0; padding:0; -webkit-tap-highlight-color:transparent; }
   body {
     background:var(--bg);
     background-image:
-      radial-gradient(circle at 50% 34%, rgba(0,210,255,0.18), transparent 45%),
-      radial-gradient(circle at 85% 80%, rgba(139,92,246,0.15), transparent 42%),
-      radial-gradient(circle at 15% 15%, rgba(41,121,255,0.14), transparent 40%);
+      radial-gradient(circle at 50% 34%, rgba(0,220,255,0.22), transparent 46%),
+      radial-gradient(circle at 85% 82%, rgba(139,92,246,0.16), transparent 42%),
+      radial-gradient(circle at 15% 18%, rgba(41,121,255,0.14), transparent 40%);
     color:var(--text); font-family:'Segoe UI',Roboto,Arial,sans-serif;
     height:100vh; height:100dvh; display:flex; flex-direction:column; overflow:hidden;
   }
-  .gbox { background:var(--card); backdrop-filter:blur(10px); border:1px solid rgba(0,229,255,0.28); border-radius:12px; box-shadow:0 0 14px rgba(0,180,255,0.12), inset 0 0 12px rgba(0,229,255,0.05); }
-  .hdr { display:flex; justify-content:space-between; align-items:center; padding:7px 9px; border-bottom:1px solid rgba(0,229,255,0.2); background:rgba(4,12,26,0.85); gap:5px; flex-shrink:0; }
-  .brand { display:flex; align-items:center; gap:6px; }
-  .diamond { width:26px; height:26px; border-radius:7px; border:1px solid var(--cyan); display:flex; align-items:center; justify-content:center; color:var(--cyan); font-size:14px; box-shadow:0 0 10px rgba(0,229,255,0.4); }
-  .b-title { font-size:14px; font-weight:900; letter-spacing:1.2px; color:#fff; }
-  .b-sub { font-size:8.5px; color:#94c4e8; }
-  .online-pill { padding:3px 9px; border-radius:16px; border:1px solid rgba(0,230,118,0.45); background:rgba(0,230,118,0.08); font-size:9px; text-align:center; line-height:1.25; }
-  .w-pill { display:flex; align-items:center; gap:6px; padding:3px 8px; border-radius:10px; border:1px solid rgba(0,229,255,0.28); background:rgba(8,20,42,0.7); font-size:9px; line-height:1.2; }
-  .gear-btn { width:28px; height:28px; border-radius:50%; border:1px solid var(--cyan); background:rgba(0,229,255,0.1); color:var(--cyan); font-size:13px; }
+  .gbox { background:var(--card); backdrop-filter:blur(10px); border:1px solid rgba(0,229,255,0.32); border-radius:12px; box-shadow:0 0 14px rgba(0,180,255,0.14), inset 0 0 10px rgba(0,229,255,0.06); }
+  .hdr { display:flex; justify-content:space-between; align-items:center; padding:6px 8px; border-bottom:1px solid rgba(0,229,255,0.22); background:rgba(4,12,26,0.88); gap:4px; flex-shrink:0; }
+  .brand { display:flex; align-items:center; gap:5px; }
+  .diamond { width:24px; height:24px; border-radius:7px; border:1px solid var(--cyan); display:flex; align-items:center; justify-content:center; color:var(--cyan); font-size:13px; box-shadow:0 0 10px rgba(0,229,255,0.45); }
+  .b-title { font-size:13px; font-weight:900; letter-spacing:1px; color:#fff; }
+  .b-sub { font-size:8px; color:#94c4e8; }
+  .online-pill { padding:3px 8px; border-radius:14px; border:1px solid rgba(0,230,118,0.45); background:rgba(0,230,118,0.08); font-size:8.5px; text-align:center; line-height:1.2; white-space:nowrap; }
+  .w-pill { display:flex; align-items:center; gap:5px; padding:3px 7px; border-radius:10px; border:1px solid rgba(0,229,255,0.28); background:rgba(8,20,42,0.7); font-size:8.5px; line-height:1.2; white-space:nowrap; }
+  .gear-btn { width:26px; height:26px; border-radius:50%; border:1px solid var(--cyan); background:rgba(0,229,255,0.12); color:var(--cyan); font-size:12px; flex-shrink:0; }
 
-  .main-grid { flex:1; display:flex; flex-direction:column; gap:7px; padding:7px; overflow-y:auto; }
-  .mid-stage { display:grid; grid-template-columns:1.05fr 1.2fr 0.98fr; gap:6px; align-items:stretch; }
-  .col { display:flex; flex-direction:column; gap:6px; }
-  .c-title { font-size:8.5px; font-weight:800; letter-spacing:0.8px; color:var(--cyan); margin-bottom:5px; text-transform:uppercase; }
-  .mod-btn { display:flex; justify-content:space-between; align-items:center; width:100%; padding:6px 7px; margin-bottom:4px; border-radius:8px; border:1px solid rgba(0,229,255,0.22); background:rgba(6,18,38,0.8); color:#e6f4ff; font-size:9.5px; text-align:left; }
+  .main-grid { flex:1; display:flex; flex-direction:column; gap:6px; padding:6px; overflow:hidden; }
+  .mid-stage { flex:1.35; display:grid; grid-template-columns:1fr 1.25fr 0.96fr; gap:6px; align-items:center; min-height:0; }
+  .col { display:flex; flex-direction:column; gap:5px; height:100%; justify-content:space-between; }
+  .c-title { font-size:8px; font-weight:800; letter-spacing:0.7px; color:var(--cyan); margin-bottom:4px; text-transform:uppercase; white-space:nowrap; }
+  .mod-btn { display:flex; justify-content:space-between; align-items:center; width:100%; padding:6px 7px; margin-bottom:4px; border-radius:8px; border:1px solid rgba(0,229,255,0.25); background:rgba(6,18,38,0.82); color:#e6f4ff; font-size:9px; text-align:left; }
   .mod-btn:last-child { margin-bottom:0; }
-  .qa-grid { display:grid; grid-template-columns:repeat(4,1fr); gap:4px; }
-  .qa-btn { display:flex; flex-direction:column; align-items:center; gap:2px; background:none; border:none; color:#9ec8e6; font-size:8px; }
-  .qa-ico { width:26px; height:26px; border-radius:50%; border:1px solid rgba(0,229,255,0.45); background:rgba(0,229,255,0.1); display:flex; align-items:center; justify-content:center; font-size:11px; color:var(--cyan); }
-  .qa-ico.on { background:rgba(0,229,255,0.32); box-shadow:0 0 10px var(--cyan); }
+  .qa-grid { display:grid; grid-template-columns:repeat(4,1fr); gap:3px; }
+  .qa-btn { display:flex; flex-direction:column; align-items:center; gap:2px; background:none; border:none; color:#9ec8e6; font-size:7.5px; }
+  .qa-ico { width:25px; height:25px; border-radius:50%; border:1px solid rgba(0,229,255,0.5); background:rgba(0,229,255,0.1); display:flex; align-items:center; justify-content:center; font-size:11px; color:var(--cyan); }
+  .qa-ico.on { background:rgba(0,229,255,0.35); box-shadow:0 0 10px var(--cyan); }
 
-  .center-holo { display:flex; flex-direction:column; align-items:center; justify-content:center; position:relative; padding:4px 0; cursor:pointer; }
-  .holo-wrap { position:relative; width:146px; height:172px; display:flex; align-items:center; justify-content:center; }
-  .holo-pedestal { position:absolute; bottom:2px; width:132px; height:26px; border-radius:50%; border:2px solid var(--cyan); background:radial-gradient(ellipse at center, rgba(0,229,255,0.55), rgba(0,110,255,0.12) 65%, transparent); box-shadow:0 0 20px rgba(0,229,255,0.6), inset 0 0 10px #fff; }
-  .stat-line { font-size:9.5px; color:#fff; margin-bottom:4px; display:flex; align-items:center; gap:5px; }
-  .bat-bar { width:100%; height:4px; border-radius:4px; background:rgba(255,255,255,0.12); overflow:hidden; margin-bottom:5px; }
+  /* Majestic Seamless Hologram + 3-Ring Pedestal */
+  .center-holo { height:100%; display:flex; flex-direction:column; align-items:center; justify-content:center; position:relative; cursor:pointer; }
+  .holo-wrap { position:relative; width:100%; height:100%; min-height:210px; display:flex; align-items:center; justify-content:center; }
+  .holo-beam { position:absolute; bottom:24px; width:126px; height:140px; background:linear-gradient(to top, rgba(0,229,255,0.32), rgba(0,140,255,0.06) 65%, transparent); clip-path:polygon(15% 100%, 85% 100%, 100% 0%, 0% 0%); pointer-events:none; }
+  .ped-outer { position:absolute; bottom:6px; width:146px; height:32px; border-radius:50%; border:1.5px solid rgba(0,229,255,0.75); box-shadow:0 0 22px rgba(0,229,255,0.55), inset 0 0 14px rgba(0,229,255,0.4); background:radial-gradient(ellipse at center, rgba(0,229,255,0.45), rgba(0,100,255,0.12) 65%, transparent); }
+  .ped-mid { position:absolute; bottom:10px; width:116px; height:22px; border-radius:50%; border:1.5px solid rgba(150,250,255,0.85); box-shadow:0 0 12px var(--cyan); }
+  .ped-core { position:absolute; bottom:15px; width:76px; height:12px; border-radius:50%; background:radial-gradient(ellipse at center, #ffffff, var(--cyan) 60%, transparent); box-shadow:0 0 16px #fff, 0 0 28px var(--cyan); }
+  .holo-photo { display:none; position:absolute; bottom:18px; width:144px; height:195px; object-fit:cover; mix-blend-mode:screen; -webkit-mask-image:radial-gradient(ellipse 68% 72% at 50% 46%, #000 50%, transparent 94%); mask-image:radial-gradient(ellipse 68% 72% at 50% 46%, #000 50%, transparent 94%); animation:breathe 3s ease-in-out infinite; }
+
+  .stat-line { font-size:9px; color:#fff; margin-bottom:4px; display:flex; align-items:center; gap:5px; white-space:nowrap; }
+  .bat-bar { width:100%; height:4px; border-radius:4px; background:rgba(255,255,255,0.12); overflow:hidden; margin-bottom:4px; }
   .bat-fill { height:100%; background:linear-gradient(90deg,#00e676,#00e5ff); width:50%; }
-  .mini-row { display:flex; justify-content:space-between; align-items:center; padding:6px 8px; font-size:9.5px; cursor:pointer; }
-  .sw { width:28px; height:14px; border-radius:10px; background:#23354d; position:relative; transition:0.2s; }
+  .mini-row { display:flex; justify-content:space-between; align-items:center; padding:5px 7px; font-size:8.8px; cursor:pointer; white-space:nowrap; }
+  .sw { width:26px; height:14px; border-radius:10px; background:#23354d; position:relative; transition:0.2s; flex-shrink:0; }
   .sw::after { content:""; position:absolute; width:10px; height:10px; border-radius:50%; background:#fff; top:2px; left:2px; transition:0.2s; }
-  .sw.on { background:var(--cyan); } .sw.on::after { left:16px; }
+  .sw.on { background:var(--cyan); } .sw.on::after { left:14px; }
 
-  .bot-stage { flex:1; display:grid; grid-template-columns:0.78fr 1.65fr 0.85fr; gap:6px; min-height:175px; }
-  .nav-btn { display:flex; align-items:center; gap:5px; width:100%; padding:7px 6px; margin-bottom:5px; border-radius:8px; border:1px solid rgba(0,229,255,0.2); background:rgba(7,18,38,0.82); color:#e6f4ff; font-size:9.5px; text-align:left; }
-  .chat-card { display:flex; flex-direction:column; padding:7px; border-color:rgba(139,92,246,0.45); overflow:hidden; }
-  .chat-top { display:flex; justify-content:space-between; align-items:center; margin-bottom:5px; }
-  .maya-chip { background:rgba(0,229,255,0.15); border:1px solid var(--cyan); padding:2px 8px; border-radius:12px; font-size:9.5px; font-weight:700; }
-  .chat-log { flex:1; overflow-y:auto; font-size:11px; line-height:1.4; padding-right:2px; }
-  .msg { margin-bottom:6px; padding:6px 8px; border-radius:10px; }
-  .msg.maya { background:rgba(12,30,58,0.85); border:1px solid rgba(0,229,255,0.25); color:#e8f8ff; }
+  /* Compact Bottom Section (Reference Proportions!) */
+  .bot-stage { flex:0.88; display:grid; grid-template-columns:0.72fr 1.85fr 0.78fr; gap:6px; min-height:0; }
+  .nav-col { display:flex; flex-direction:column; justify-content:space-between; padding:6px; }
+  .nav-btn { display:flex; align-items:center; gap:4px; width:100%; padding:6px 5px; border-radius:8px; border:1px solid rgba(0,229,255,0.22); background:rgba(7,18,38,0.85); color:#e6f4ff; font-size:9px; text-align:left; white-space:nowrap; }
+  .chat-card { display:flex; flex-direction:column; padding:6px 7px; border-color:rgba(139,92,246,0.5); overflow:hidden; min-height:0; }
+  .chat-top { display:flex; justify-content:space-between; align-items:center; margin-bottom:4px; }
+  .maya-chip { background:rgba(0,229,255,0.15); border:1px solid var(--cyan); padding:2px 8px; border-radius:12px; font-size:9px; font-weight:700; }
+  .chat-log { flex:1; overflow-y:auto; font-size:10.5px; line-height:1.38; padding-right:2px; min-height:0; }
+  .msg { margin-bottom:5px; padding:5px 7px; border-radius:9px; }
+  .msg.maya { background:rgba(12,30,58,0.88); border:1px solid rgba(0,229,255,0.26); color:#e8f8ff; }
   .msg.user { background:rgba(41,121,255,0.25); border:1px solid rgba(41,121,255,0.45); text-align:right; color:#fff; }
-  .msg.sys { background:rgba(139,92,246,0.18); font-size:9.5px; color:#dec9ff; }
-  .typing-line { font-size:9px; color:var(--cyan); margin:2px 0 4px; display:flex; align-items:center; gap:4px; }
-  .inp-row { display:flex; gap:4px; align-items:center; background:rgba(4,12,26,0.9); border:1px solid rgba(0,229,255,0.35); border-radius:18px; padding:3px 4px 3px 9px; }
-  .inp-row input { flex:1; min-width:0; background:none; border:none; color:#fff; font-size:11px; outline:none; }
-  .mic-c { width:26px; height:26px; border-radius:50%; border:1px solid var(--cyan); background:rgba(0,229,255,0.12); color:var(--cyan); font-size:12px; flex-shrink:0; }
-  .send-b { padding:5px 9px; border-radius:14px; border:none; background:linear-gradient(90deg,var(--cyan),var(--violet)); color:#fff; font-size:10px; font-weight:800; flex-shrink:0; }
+  .msg.sys { background:rgba(139,92,246,0.18); font-size:9px; color:#dec9ff; }
+  .typing-line { font-size:8.5px; color:var(--cyan); margin:2px 0 3px; }
+  .inp-row { display:flex; gap:4px; align-items:center; background:rgba(4,12,26,0.92); border:1px solid rgba(0,229,255,0.38); border-radius:18px; padding:2px 3px 2px 8px; }
+  .inp-row input { flex:1; min-width:0; background:none; border:none; color:#fff; font-size:10.5px; outline:none; }
+  .mic-c { width:24px; height:24px; border-radius:50%; border:1px solid var(--cyan); background:rgba(0,229,255,0.14); color:var(--cyan); font-size:11px; flex-shrink:0; }
+  .send-b { padding:5px 8px; border-radius:14px; border:none; background:linear-gradient(90deg,var(--cyan),var(--violet)); color:#fff; font-size:9.5px; font-weight:800; flex-shrink:0; }
 
-  .side-mini { display:flex; flex-direction:column; justify-content:space-between; padding:7px; flex:1; }
-  .add-b { width:100%; padding:4px; border-radius:10px; border:1px solid var(--cyan); background:rgba(0,229,255,0.12); color:#fff; font-size:9.5px; font-weight:700; margin-top:4px; }
-  .ftr { display:flex; align-items:center; justify-content:center; gap:8px; padding:4px 10px 6px; font-size:10px; color:#9bdcff; flex-shrink:0; }
+  .side-mini { display:flex; flex-direction:column; justify-content:space-between; padding:6px; flex:1; min-height:0; }
+  .add-b { width:100%; padding:3px; border-radius:10px; border:1px solid var(--cyan); background:rgba(0,229,255,0.14); color:#fff; font-size:9px; font-weight:700; }
+  .ftr { display:flex; align-items:center; justify-content:center; gap:8px; padding:3px 10px 5px; font-size:9.5px; color:#9bdcff; flex-shrink:0; }
   .modal { display:none; position:fixed; inset:0; background:rgba(0,0,0,0.86); z-index:150; align-items:center; justify-content:center; padding:14px; }
   .modal-box { width:100%; max-width:400px; max-height:84vh; overflow-y:auto; background:#091529; border:1px solid var(--cyan); border-radius:14px; padding:15px; }
   .m-hdr { display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; }
@@ -96,18 +104,16 @@
   </div>
 
   <div class="main-grid">
-    <!-- MIDDLE 3 COLUMNS -->
     <div class="mid-stage">
-      <!-- Left: Modules + Quick Access -->
       <div class="col">
-        <div class="gbox" style="padding:8px;">
+        <div class="gbox" style="padding:7px;">
           <div class="c-title">ASSISTANT MODULES</div>
           <button class="mod-btn" id="agBrief"><span>📰 Daily Briefing</span><span>›</span></button>
           <button class="mod-btn" id="agMobile"><span>📱 Mobile & Torch</span><span>›</span></button>
           <button class="mod-btn" id="agDoc"><span>🖼 Read Photo / Doc</span><span>›</span></button>
           <button class="mod-btn" id="agVoice"><span>🎙 Voice Assistant</span><span>›</span></button>
         </div>
-        <div class="gbox" style="padding:8px;">
+        <div class="gbox" style="padding:7px;">
           <div class="c-title">⚡ QUICK ACCESS</div>
           <div class="qa-grid">
             <button class="qa-btn" id="qaHome"><div class="qa-ico">🏠</div>Home</button>
@@ -118,20 +124,21 @@
         </div>
       </div>
 
-      <!-- Center: Glowing 3D Pedestal Hologram -->
       <div class="center-holo" id="centerHolo">
         <div class="holo-wrap">
-          <div class="holo-pedestal"></div>
-          <img id="dashImg" style="display:none;position:absolute;top:6px;width:128px;height:142px;object-fit:cover;border-radius:16px;mix-blend-mode:screen;animation:breathe 3s ease-in-out infinite;">
-          <canvas id="dashHolo" style="position:relative;width:146px;height:166px;" width="292" height="332"></canvas>
+          <div class="holo-beam"></div>
+          <div class="ped-outer"></div>
+          <div class="ped-mid"></div>
+          <div class="ped-core"></div>
+          <img id="dashImg" class="holo-photo">
+          <canvas id="dashHolo" style="position:relative;width:146px;height:210px;" width="292" height="420"></canvas>
         </div>
       </div>
 
-      <!-- Right: System Status + Camera + Live Mode + Memories -->
       <div class="col">
-        <div class="gbox" style="padding:8px;">
+        <div class="gbox" style="padding:7px;">
           <div class="c-title"><span style="color:#00e676;">●</span> SYSTEM STATUS</div>
-          <div class="stat-line">🤖 <span id="stAnd">Android</span><br><small id="stMod" style="color:#8ab;">--</small></div>
+          <div class="stat-line">🤖 <div><b id="stAnd">Android</b><br><small id="stMod" style="color:#8ab;">--</small></div></div>
           <div class="stat-line">🔋 <span id="stBat">--%</span></div>
           <div class="bat-bar"><div class="bat-fill" id="batFill"></div></div>
           <div class="stat-line" style="margin:0;">📶 <span id="stNet">--</span></div>
@@ -145,50 +152,46 @@
           <div class="sw on" id="liveSw"></div>
         </div>
         <div class="gbox mini-row" id="nodeMem">
-          <div><b style="color:var(--cyan);">🧠 MEMORIES</b><br><small id="memCnt" style="color:#fff;font-size:11px;font-weight:700;">0 Saved</small></div>
+          <div><b style="color:var(--cyan);">🧠 MEMORIES</b><br><small id="memCnt" style="color:#fff;font-size:10.5px;font-weight:700;">0 Saved</small></div>
           <span>›</span>
         </div>
       </div>
     </div>
 
-    <!-- BOTTOM 3 COLUMNS -->
     <div class="bot-stage">
-      <!-- Left Nav -->
-      <div class="gbox" style="padding:7px;">
+      <div class="gbox nav-col">
         <button class="nav-btn" id="nodeChr">👑 Character</button>
         <button class="nav-btn" id="nodeSet">⚙ Settings</button>
         <button class="nav-btn" id="nodeSkills">🧩 Skills</button>
-        <button class="nav-btn" id="nodeAbout" style="margin:0;">ℹ About MAYA</button>
+        <button class="nav-btn" id="nodeAbout">ℹ About MAYA</button>
       </div>
 
-      <!-- Center Chat -->
       <div class="gbox chat-card">
         <div class="chat-top">
           <span class="maya-chip">MAYA ❤</span>
-          <span id="btnNewChat" style="font-size:9.5px;color:#8ab;cursor:pointer;">Clear</span>
+          <span id="btnNewChat" style="font-size:9px;color:#8ab;cursor:pointer;">Clear</span>
         </div>
         <div class="chat-log" id="chatLog"></div>
-        <div class="typing-line" id="typingLine">● <span id="dashLiveTxt">Listening...</span></div>
+        <div class="typing-line">● <span id="dashLiveTxt">Listening...</span></div>
         <div class="inp-row">
-          <input type="text" id="cmdInput" placeholder="Usama, likh ya bol kar baat...">
+          <input type="text" id="cmdInput" placeholder="Usama, likh ya bol kar...">
           <button class="mic-c" id="btnMuteDash">🎤</button>
           <button class="send-b" id="btnSend">SEND</button>
         </div>
       </div>
 
-      <!-- Right To-Do & Notes -->
       <div class="col">
         <div class="gbox side-mini" id="cardTodo">
           <div>
             <div style="display:flex;justify-content:space-between;"><span class="c-title" style="margin:0;">✅ TO-DO</span><span id="todoBadge" style="color:var(--cyan);font-size:10px;font-weight:800;">0</span></div>
-            <div id="todoPreview" style="font-size:9.5px;color:#9bb;margin-top:3px;">Nothing for today</div>
+            <div id="todoPreview" style="font-size:9px;color:#9bb;margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">Nothing today</div>
           </div>
           <button class="add-b">+ Add</button>
         </div>
         <div class="gbox side-mini" id="cardNotes">
           <div>
             <div style="display:flex;justify-content:space-between;"><span class="c-title" style="margin:0;">📝 NOTES</span><span id="noteCount" style="color:var(--cyan);font-size:10px;font-weight:800;">0</span></div>
-            <div id="notePreview" style="font-size:9.5px;color:#9bb;margin-top:3px;">Your notebook</div>
+            <div id="notePreview" style="font-size:9px;color:#9bb;margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">Your notebook</div>
           </div>
           <button class="add-b">+ New</button>
         </div>
@@ -197,9 +200,9 @@
   </div>
 
   <div class="ftr">
-    <svg width="60" height="14" viewBox="0 0 60 14"><path d="M0 7 L18 7 L24 2 L30 12 L36 4 L42 7 L60 7" stroke="#00e5ff" stroke-width="1.5" fill="none"/></svg>
+    <svg width="56" height="14" viewBox="0 0 60 14"><path d="M0 7 L18 7 L24 2 L30 12 L36 4 L42 7 L60 7" stroke="#00e5ff" stroke-width="1.5" fill="none"/></svg>
     <span><b>MAYA</b> • Always With You ♡</span>
-    <svg width="60" height="14" viewBox="0 0 60 14"><path d="M0 7 L18 7 L24 2 L30 12 L36 4 L42 7 L60 7" stroke="#00e5ff" stroke-width="1.5" fill="none"/></svg>
+    <svg width="56" height="14" viewBox="0 0 60 14"><path d="M0 7 L18 7 L24 2 L30 12 L36 4 L42 7 L60 7" stroke="#00e5ff" stroke-width="1.5" fill="none"/></svg>
   </div>
 
   <!-- MODALS -->
