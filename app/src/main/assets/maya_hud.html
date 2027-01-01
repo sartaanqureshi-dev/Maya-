@@ -30,14 +30,14 @@
   .mode-tab.act { background:rgba(0,229,255,0.2); color:#fff; box-shadow:0 0 8px rgba(0,229,255,0.25); }
   .gear-btn { width:25px; height:25px; border-radius:50%; border:1px solid var(--cyan); background:rgba(0,229,255,0.12); color:var(--cyan); font-size:11px; flex-shrink:0; }
   .main-scroll { flex:1; display:flex; flex-direction:column; gap:6px; padding:6px; overflow-y:auto; min-height:0; }
-  .stage-new { display:grid; grid-template-columns:0.88fr 1.24fr; gap:0; align-items:stretch; position:relative; min-height:192px; flex-shrink:0; }
+  .stage-new { display:grid; grid-template-columns:0.86fr 26px 1.26fr; gap:0; align-items:stretch; position:relative; min-height:192px; flex-shrink:0; }
   .nodes-col { display:flex; flex-direction:column; justify-content:space-between; padding:6px 0; z-index:2; }
   .c-node { display:flex; align-items:center; gap:5px; padding:7px 8px; border-radius:9px; background:rgba(7,18,36,0.94); font-size:9px; font-weight:800; letter-spacing:0.6px; color:#eaf6ff; cursor:pointer; border:1px solid rgba(255,255,255,0.15); }
   .n-mem { border-color:rgba(0,229,255,0.7); box-shadow:0 0 10px rgba(0,229,255,0.18); }
   .n-skl { border-color:rgba(0,230,118,0.65); box-shadow:0 0 10px rgba(0,230,118,0.16); }
   .n-chr { border-color:rgba(255,92,124,0.7); box-shadow:0 0 10px rgba(255,92,124,0.16); }
   .n-set { border-color:rgba(160,190,220,0.55); }
-  .circuit-svg { position:absolute; left:38%; top:0; width:13%; height:100%; pointer-events:none; z-index:1; }
+  .circuit-svg { width:100%; height:100%; pointer-events:none; }
   .holo-card { position:relative; border-radius:14px; border:1.5px solid rgba(0,229,255,0.45); background:radial-gradient(circle at 50% 42%, rgba(0,185,255,0.22), rgba(4,12,28,0.94) 74%); overflow:hidden; display:flex; flex-direction:column; align-items:center; justify-content:flex-end; padding:6px; box-shadow:0 0 20px rgba(0,190,255,0.18), inset 0 0 18px rgba(0,229,255,0.08); cursor:pointer; }
   .holo-photo { display:none; position:absolute; inset:0; width:100%; height:100%; object-fit:cover; object-position:top center; mix-blend-mode:screen; opacity:0.92; animation:breathe 3s ease-in-out infinite; }
   .holo-cv { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; }
@@ -203,7 +203,7 @@
           <input type="checkbox" id="chkGestMaster" checked>
         </div>
         <div class="gest-grid">
-          <div class="gest-item"><span>👋 Air Wave</span><b style="color:#00e5ff;">Mute / Unmute</b></div>
+          <label class="gest-item"><span>👋 Wave to Mute</span><input type="checkbox" id="chkWaveMute"></label>
           <div class="gest-item"><span>🙅 Head Shake</span><b style="color:#ff8ea3;">Interrupt Maya</b></div>
           <div class="gest-item"><span>🙂 Head Nod</span><b style="color:#00e676;">Wake / Confirm</b></div>
           <div class="gest-item"><span>😊 Smile</span><b style="color:#e2d4ff;">Warm Reaction</b></div>
@@ -442,6 +442,7 @@
   $('btnAwareness').classList.toggle('on', awarenessOn);
 
   on('btnFloatTop', () => { if (hasNative) MayaNative.minimizeWithBubble(); });
+  on('chkWaveMute', () => { if (hasNative && MayaNative.setWaveMuteMode) MayaNative.setWaveMuteMode($('chkWaveMute').checked); });
   on('chkGestMaster', () => { if (hasNative && MayaNative.setGestureMode) MayaNative.setGestureMode($('chkGestMaster').checked); });
 
   document.querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>{ const m=$(b.dataset.close); if(m) m.style.display='none'; });

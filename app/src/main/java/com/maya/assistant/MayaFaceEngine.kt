@@ -42,6 +42,7 @@ class MayaFaceEngine(
     private val enrollSamples = mutableListOf<FloatArray>()
     private var lastEmittedState = "CAMERA_OFF"
     private var noFaceStreak = 0
+    @Volatile private var camGen = 0
 
     private var prevSceneGrid: FloatArray? = null
     private var lastSceneEmitMs = 0L
@@ -70,6 +71,10 @@ class MayaFaceEngine(
 
     fun switchCamera(back: Boolean): Boolean {
         useBackCamera = back
+        camGen++
+        latestB64 = null
+        prevSceneGrid = null
+        noFaceStreak = 0
         val owner = lifecycleOwner ?: return false
         if (ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) return false
         active = true
@@ -87,7 +92,8 @@ class MayaFaceEngine(
                 val analysis = ImageAnalysis.Builder()
                     .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
                     .build()
-                analysis.setAnalyzer(executor) { proxy -> analyzeFrame(proxy) }
+                val myGen = ++camGen
+                analysis.setAnalyzer(executor) { proxy -> analyzeFrame(proxy, myGen) }
                 val sel = if (useBackCamera) CameraSelector.DEFAULT_BACK_CAMERA else CameraSelector.DEFAULT_FRONT_CAMERA
                 provider?.unbindAll()
                 provider?.bindToLifecycle(owner, sel, analysis)
@@ -106,7 +112,8 @@ class MayaFaceEngine(
         enrollRemaining = 3
     }
 
-    private fun analyzeFrame(proxy: ImageProxy) {
+    private fun analyzeFrame(proxy: ImageProxy, frameGen: Int) {
+        if (frameGen != camGen) { proxy.close(); return }
         val now = System.currentTimeMillis()
         val interval = if (gesturesEnabled) 450L else 900L
         if (!active || now - lastProcessMs < interval || !isProcessing.compareAndSet(false, true)) {
@@ -136,7 +143,7 @@ class MayaFaceEngine(
                     } else if (faces.isEmpty()) {
                         noFaceStreak++
                         smileStreak = 0; yawFlipCount = 0; nodPrimed = false
-                        if (noFaceStreak >= 3 && lastEmittedState != "NO_FACE") {
+                        if (noFaceStreak >= 18 && lastEmittedState != "NO_FACE") {
                             lastEmittedState = "NO_FACE"; onState("NO_FACE", -1f, null)
                         }
                     } else {
@@ -195,7 +202,7 @@ class MayaFaceEngine(
             lastSceneEmitMs = now
             onSceneChanged(b64)
         }
-        if (gesturesEnabled && topMotion >= 26f && avgDiff in 14f..55f && now - lastWaveMs > 2600L) {
+        if (!useBackCamera && gesturesEnabled && topMotion >= 48f && avgDiff in 16f..42f && now - lastWaveMs > 4500L) {
             lastWaveMs = now
             onGesture("WAVE")
         }

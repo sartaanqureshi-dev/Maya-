@@ -59,6 +59,8 @@ class MainActivity : AppCompatActivity() {
     private var isWaking = false
     private var lastStateJson = ""
     private var lastOwnerGreetMs = 0L
+    private var lastNoFaceMs = 0L
+    @Volatile private var waveMuteOn = false
     private var lastAwarenessPulseMs = 0L
     private var lastNotifPulseMs = 0L
     private var awayMinutesAtOpen = 0L
@@ -138,10 +140,11 @@ class MainActivity : AppCompatActivity() {
             onState = { st, smile, b64 ->
                 runOnUiThread { webView.evaluateJavascript("window.onFaceUpdate(${JSONObject.quote(st)},$smile)", null) }
                 val now = System.currentTimeMillis()
-                if (awarenessOn && (st == "OWNER_USAMA" || st == "FACE_UNENROLLED") && now - lastOwnerGreetMs > 90000L && liveClient?.isRunning() == true) {
-                    lastOwnerGreetMs = now
+                if (st == "NO_FACE") lastNoFaceMs = now
+                if (awarenessOn && (st == "OWNER_USAMA" || st == "FACE_UNENROLLED") && lastNoFaceMs > 0L && now - lastNoFaceMs > 20000L && now - lastOwnerGreetMs > 300000L && liveClient?.isRunning() == true) {
+                    lastOwnerGreetMs = now; lastNoFaceMs = 0L
                     if (b64 != null) liveClient?.sendImageFrame(b64)
-                    liveClient?.sendText("[AWARENESS_CAMERA: Usama camera ke samne aaya hai. Image dhyan se dekho (uska chehra, haath, koi chot, book ya mood) aur sirf ek natural, caring chhoti baat bolo.]")
+                    liveClient?.sendText("[AWARENESS_CAMERA: Usama thodi der baad camera ke samne wapas aaya hai. Chhoti natural baat karo, greeting repeat mat karo.]")
                 } else if (awarenessOn && st == "UNKNOWN_FACE" && now - lastOwnerGreetMs > 90000L && liveClient?.isRunning() == true) {
                     lastOwnerGreetMs = now
                     if (b64 != null) liveClient?.sendImageFrame(b64)
@@ -152,10 +155,9 @@ class MainActivity : AppCompatActivity() {
             onGesture = { gesture -> handleCameraGesture(gesture) },
             onSceneChanged = { b64 ->
                 val now = System.currentTimeMillis()
-                if (awarenessOn && liveClient?.isRunning() == true && now - lastAwarenessPulseMs > 28000L) {
+                if (awarenessOn && liveClient?.isRunning() == true && now - lastAwarenessPulseMs > 12000L) {
                     lastAwarenessPulseMs = now
                     liveClient?.sendImageFrame(b64)
-                    liveClient?.sendText("[AWARENESS_SCENE_CHANGE: Camera ke samne kuch movement/change hua hai. Image dekho—agar Usama kuch dikha raha hai, haath pe kuch hua hai, ya kuch naya notice ho to naturally pucho, warna sirf chhota reaction do.]")
                 }
             }
         )
@@ -201,6 +203,7 @@ class MainActivity : AppCompatActivity() {
         if (!gesturesOn) return
         val label = when (gesture) {
             "WAVE" -> {
+                if (!waveMuteOn) return
                 mutedFlag = !mutedFlag
                 liveClient?.muted = mutedFlag
                 MayaVoiceService.instance?.updateBubbleState(mutedFlag, false)
@@ -420,14 +423,20 @@ class MainActivity : AppCompatActivity() {
             if (on) camStreamHandler.postDelayed(object : Runnable { override fun run() { if (liveCamStream && liveClient?.isRunning() == true && faceEngine?.active == true) faceEngine?.latestB64?.let { Thread { liveClient?.sendImageFrame(it) }.start() }; if (liveCamStream) camStreamHandler.postDelayed(this, 1200L) } }, 1000L)
         }
 
+        @JavascriptInterface fun setWaveMuteMode(on: Boolean) { waveMuteOn = on }
         @JavascriptInterface fun switchCamera(mode: String) {
             val m = mode.trim().uppercase()
             if (m == "OFF") { runOnUiThread { faceEngine?.stop() }; return }
             val back = when (m) { "BACK" -> true; "FRONT" -> false; else -> !(faceEngine?.useBackCamera ?: false) }
             faceEngine?.switchCamera(back)
-            camStreamHandler.postDelayed({
-                if (liveClient?.isRunning() == true) faceEngine?.latestB64?.let { Thread { liveClient?.sendImageFrame(it) }.start() }
-            }, 900L)
+            Thread {
+                var frame: String? = null
+                for (i in 0 until 18) { Thread.sleep(150); frame = faceEngine?.latestB64; if (frame != null) break }
+                if (frame != null && liveClient?.isRunning() == true) {
+                    liveClient?.sendImageFrame(frame)
+                    liveClient?.sendText("[CAMERA SWITCHED TO ${if (back) "BACK" else "FRONT"} CAMERA: Look closely at this new live camera view.]")
+                }
+            }.start()
         }
 
         @JavascriptInterface fun requestVisual(title: String, topic: String) {
@@ -562,8 +571,9 @@ class MainActivity : AppCompatActivity() {
                                         else {
                                             val back = cam == "BACK"
                                             faceEngine?.switchCamera(back)
-                                            Thread.sleep(900)
-                                            faceEngine?.latestB64?.let { liveClient?.sendImageFrame(it) }
+                                            var frame: String? = null
+                                            for (i in 0 until 18) { Thread.sleep(150); frame = faceEngine?.latestB64; if (frame != null) break }
+                                            frame?.let { liveClient?.sendImageFrame(it) }
                                             runOnUiThread { webView.evaluateJavascript("window.onCamSwitched && window.onCamSwitched(${JSONObject.quote(if (back) "BACK" else "FRONT")})", null) }
                                             "Switched to $cam camera and streaming live video."
                                         }
