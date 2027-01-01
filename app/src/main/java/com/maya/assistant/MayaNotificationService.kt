@@ -8,6 +8,7 @@ class MayaNotificationService : NotificationListenerService() {
     companion object {
         var instance: MayaNotificationService? = null
         val recent = CopyOnWriteArrayList<String>()
+        var onNewNotif: ((String) -> Unit)? = null
     }
 
     override fun onListenerConnected() { super.onListenerConnected(); instance = this }
@@ -24,5 +25,6 @@ class MayaNotificationService : NotificationListenerService() {
         val entry = "[$app] $title: $text"
         recent.add(0, entry)
         while (recent.size > 10) recent.removeAt(recent.size - 1)
+        onNewNotif?.invoke(entry)
     }
 }

@@ -7,17 +7,33 @@ import android.database.sqlite.SQLiteOpenHelper
 import org.json.JSONArray
 import org.json.JSONObject
 
-class MayaDbHelper(context: Context) : SQLiteOpenHelper(context, "maya_ai.db", null, 1) {
+class MayaDbHelper(context: Context) : SQLiteOpenHelper(context, "maya_ai.db", null, 2) {
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL("CREATE TABLE messages (id INTEGER PRIMARY KEY AUTOINCREMENT, role TEXT, content TEXT, ts INTEGER)")
         db.execSQL("CREATE TABLE memories (id INTEGER PRIMARY KEY AUTOINCREMENT, category TEXT, fact TEXT UNIQUE, ts INTEGER)")
         db.execSQL("CREATE TABLE todos (id INTEGER PRIMARY KEY AUTOINCREMENT, task TEXT, due_at INTEGER, done INTEGER)")
         db.execSQL("CREATE TABLE notes (id INTEGER PRIMARY KEY AUTOINCREMENT, body TEXT, ts INTEGER)")
         db.execSQL("CREATE TABLE face_profile (id INTEGER PRIMARY KEY, owner_name TEXT, vectors_json TEXT, ts INTEGER)")
+        db.execSQL("CREATE TABLE visuals (id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT, svg TEXT, ts INTEGER)")
+        db.execSQL("CREATE TABLE meta (k TEXT PRIMARY KEY, v TEXT)")
         db.execSQL("INSERT OR IGNORE INTO memories (category, fact, ts) VALUES ('identity', 'Owner ka naam Usama hai.', ${System.currentTimeMillis()})")
     }
 
-    override fun onUpgrade(db: SQLiteDatabase, oldV: Int, newV: Int) {}
+    override fun onUpgrade(db: SQLiteDatabase, oldV: Int, newV: Int) {
+        if (oldV < 2) {
+            db.execSQL("CREATE TABLE IF NOT EXISTS visuals (id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT, svg TEXT, ts INTEGER)")
+            db.execSQL("CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT)")
+        }
+    }
+
+    fun setMeta(k: String, v: String) {
+        writableDatabase.insertWithOnConflict("meta", null, ContentValues().apply { put("k", k); put("v", v) }, SQLiteDatabase.CONFLICT_REPLACE)
+    }
+
+    fun getMeta(k: String, def: String = ""): String {
+        val cur = readableDatabase.rawQuery("SELECT v FROM meta WHERE k = ?", arrayOf(k))
+        return cur.use { if (it.moveToFirst()) it.getString(0) else def }
+    }
 
     fun addMessage(role: String, content: String) {
         if (content.isBlank()) return
@@ -58,7 +74,7 @@ class MayaDbHelper(context: Context) : SQLiteOpenHelper(context, "maya_ai.db", n
 
     fun getMemoriesSummary(): String {
         val sb = StringBuilder()
-        val cur = readableDatabase.rawQuery("SELECT fact FROM memories ORDER BY id DESC LIMIT 30", null)
+        val cur = readableDatabase.rawQuery("SELECT fact FROM memories ORDER BY id DESC LIMIT 35", null)
         cur.use { while (it.moveToNext()) sb.append("- ").append(it.getString(0)).append("\n") }
         return sb.toString()
     }
@@ -89,6 +105,25 @@ class MayaDbHelper(context: Context) : SQLiteOpenHelper(context, "maya_ai.db", n
         val arr = JSONArray()
         val cur = readableDatabase.rawQuery("SELECT id, body, ts FROM notes ORDER BY id DESC", null)
         cur.use { while (it.moveToNext()) arr.put(JSONObject().put("id", it.getLong(0)).put("text", it.getString(1)).put("ts", it.getLong(2))) }
+        return arr
+    }
+
+    fun addVisual(title: String, svg: String): Long {
+        return writableDatabase.insert("visuals", null, ContentValues().apply {
+            put("title", title.trim()); put("svg", svg); put("ts", System.currentTimeMillis())
+        })
+    }
+
+    fun deleteVisual(id: Long) { writableDatabase.delete("visuals", "id=?", arrayOf(id.toString())) }
+
+    fun getVisualsJson(): JSONArray {
+        val arr = JSONArray()
+        val cur = readableDatabase.rawQuery("SELECT id, title, svg, ts FROM visuals ORDER BY id DESC LIMIT 15", null)
+        cur.use {
+            while (it.moveToNext()) {
+                arr.put(JSONObject().put("id", it.getLong(0)).put("title", it.getString(1)).put("svg", it.getString(2)).put("ts", it.getLong(3)))
+            }
+        }
         return arr
     }
 

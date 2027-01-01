@@ -12,11 +12,25 @@ import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 
 class MayaAccessibilityService : AccessibilityService() {
-    companion object { var instance: MayaAccessibilityService? = null }
+    companion object {
+        var instance: MayaAccessibilityService? = null
+        var lastExternalPkg: String = ""
+        var onAppSwitched: ((String) -> Unit)? = null
+    }
 
     override fun onServiceConnected() { super.onServiceConnected(); instance = this }
     override fun onUnbind(intent: Intent?): Boolean { instance = null; return super.onUnbind(intent) }
-    override fun onAccessibilityEvent(event: AccessibilityEvent?) {}
+
+    override fun onAccessibilityEvent(event: AccessibilityEvent?) {
+        if (event?.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
+            val pkg = event.packageName?.toString() ?: return
+            if (pkg != "com.usama.mayaai" && pkg != "com.android.systemui" && !pkg.contains("inputmethod") && pkg != lastExternalPkg) {
+                lastExternalPkg = pkg
+                onAppSwitched?.invoke(pkg.substringAfterLast('.'))
+            }
+        }
+    }
+
     override fun onInterrupt() {}
 
     fun doGlobal(action: Int): Boolean = performGlobalAction(action)

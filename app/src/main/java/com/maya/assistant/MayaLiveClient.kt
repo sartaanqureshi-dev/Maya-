@@ -19,6 +19,7 @@ import java.io.ByteArrayOutputStream
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 
 class MayaLiveClient(
     private val context: Context,
@@ -32,6 +33,7 @@ class MayaLiveClient(
     private var audioTrack: AudioTrack? = null
     private val running = AtomicBoolean(false)
     private val setupReady = AtomicBoolean(false)
+    private val sessionGen = AtomicInteger(0)
     private var manualStop = false
     private var reconnectTries = 0
     private var lastKey = ""; private var lastSys = ""; private var lastGreet = ""
@@ -55,6 +57,7 @@ class MayaLiveClient(
     }
 
     private fun connectInternal(apiKey: String, sysPrompt: String, greetPrompt: String) {
+        val gen = sessionGen.incrementAndGet()
         running.set(true); setupReady.set(false); lastActivityMs = System.currentTimeMillis()
         onStatus("Connecting...", "thinking")
 
@@ -64,7 +67,7 @@ class MayaLiveClient(
         } catch (_: Throwable) {}
 
         initAudioTrack()
-        startPlayThread()
+        startPlayThread(gen)
 
         val url = "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent"
         val req = Request.Builder().url(url).addHeader("x-goog-api-key", apiKey).build()
@@ -73,11 +76,12 @@ class MayaLiveClient(
                 reconnectTries = 0
                 val tools = JSONArray().put(JSONObject().put("functionDeclarations", JSONArray()
                     .put(fnDecl("web_search", "Search Google for live news, facts, prices, cricket, weather or latest internet info", "query"))
+                    .put(fnDecl("draw_visual", "Draw an interactive diagram, blueprint, chart, or visual in Visual Hub while explaining it to Usama", "title", "topic"))
                     .put(fnDecl("play_youtube", "Play a song or video on YouTube", "query"))
                     .put(fnDecl("call_contact", "Call a person by contact name or phone number", "target"))
                     .put(fnDecl("send_whatsapp", "Open WhatsApp chat to a contact name or number with pre-filled message", "target", "message"))
                     .put(fnDecl("open_map", "Show location or directions in Google Maps", "place"))
-                    .put(fnDecl("control_device", "Control phone: OPEN_APP, TORCH_ON, TORCH_OFF, WIFI_SETTINGS, BLUETOOTH_SETTINGS, LOCATION_SETTINGS, CLOSE_APP (close current opened app like YouTube/WhatsApp), GO_HOME (go to phone home screen), RETURN_MAYA (bring MAYA app back to front), VOL_UP, VOL_DOWN, VOL_MUTE, VOL_MAX, BRIGHT_UP, BRIGHT_DOWN", "action", "target"))
+                    .put(fnDecl("control_device", "Control phone: OPEN_APP, TORCH_ON, TORCH_OFF, WIFI_SETTINGS, BLUETOOTH_SETTINGS, LOCATION_SETTINGS, CLOSE_APP, GO_HOME, RETURN_MAYA, VOL_UP, VOL_DOWN, VOL_MUTE, VOL_MAX, BRIGHT_UP, BRIGHT_DOWN", "action", "target"))
                     .put(fnDecl("screen_control", "Screen actions: BACK, RECENTS, NOTIFICATIONS, LOCK_SCREEN, SCREENSHOT, SCROLL_DOWN, SCROLL_UP, CLICK_TEXT, READ_SCREEN, READ_NOTIFICATIONS, TYPE_TEXT", "action", "target"))
                     .put(fnDecl("set_alarm", "Set an alarm or timer: mode ALARM or TIMER, hour (0-23), minute (0-59), label", "mode", "hour", "minute", "label"))
                     .put(fnDecl("look_at_camera", "Capture front camera photo to see Usama or surroundings", "reason"))
@@ -102,21 +106,22 @@ class MayaLiveClient(
             override fun onMessage(webSocket: WebSocket, text: String) = handleServerMsg(text)
             override fun onMessage(webSocket: WebSocket, bytes: ByteString) = handleServerMsg(bytes.utf8())
             override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
-                if (!manualStop && running.get()) {
+                if (!manualStop && running.get() && sessionGen.get() == gen) {
                     onTranscript("sys", "Live Reconnecting (${t.message})...")
                     tryReconnect()
                 }
             }
             override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
-                if (!manualStop && running.get()) {
+                if (!manualStop && running.get() && sessionGen.get() == gen) {
                     if (reason.isNotBlank()) onTranscript("sys", "Live Closed ($code): $reason")
                     tryReconnect()
-                } else { running.set(false); onStatus("Idle", "") }
+                } else if (sessionGen.get() == gen) { running.set(false); onStatus("Idle", "") }
             }
         })
     }
 
     private fun tryReconnect() {
+        sessionGen.incrementAndGet()
         stopAudioOnly()
         running.set(false)
         if (manualStop || reconnectTries >= 3 || lastKey.isBlank()) { onStatus("Offline", ""); return }
@@ -144,16 +149,23 @@ class MayaLiveClient(
             audioTrack?.play()
         } catch (_: Throwable) {}
     }
-
-    private fun startPlayThread() {
+    private fun startPlayThread(gen: Int) {
         Thread {
-            while (running.get()) {
-                try { val pcm = playQueue.poll(150, TimeUnit.MILLISECONDS) ?: continue; audioTrack?.write(pcm, 0, pcm.size) } catch (_: Throwable) {}
+            while (running.get() && sessionGen.get() == gen) {
+                try { val pcm = playQueue.poll(120, TimeUnit.MILLISECONDS) ?: continue; if (sessionGen.get() == gen) audioTrack?.write(pcm, 0, pcm.size) } catch (_: Throwable) {}
             }
         }.start()
     }
+
+    fun interruptPlayback() {
+        playQueue.clear()
+        try { audioTrack?.pause(); audioTrack?.flush(); audioTrack?.play() } catch (_: Throwable) {}
+        outBuf.clear()
+        onStatus("Listening", "listening")
+    }
+
     @SuppressLint("MissingPermission")
-    private fun startMicStream() {
+    private fun startMicStream(gen: Int) {
         if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             onTranscript("sys", "Mic permission allow karein!"); return
         }
@@ -172,13 +184,14 @@ class MayaLiveClient(
                     if (AutomaticGainControl.isAvailable()) AutomaticGainControl.create(rec.audioSessionId)?.enabled = true
                 } catch (_: Throwable) {}
                 rec.startRecording()
-                onStatus("Listening", "listening")
+                onStatus(if (muted) "Mic Off" else "Listening", if (muted) "muted" else "listening")
                 val buf = ByteArray(2048)
                 val ring = ByteArrayOutputStream()
-                var gateState = 0 // 0=IDLE, 1=COLLECT, 2=OPEN, 3=COOLDOWN
+                var gateState = 0
                 var gateMs = 0L
-                while (running.get()) {
+                while (running.get() && sessionGen.get() == gen) {
                     if (autoSleepIdle && System.currentTimeMillis() - lastActivityMs > 35000L) {
+                        try { rec.stop(); rec.release() } catch (_: Throwable) {}; audioRecord = null
                         onAutoSleep?.invoke(); break
                     }
                     val read = rec.read(buf, 0, buf.size)
@@ -225,6 +238,7 @@ class MayaLiveClient(
 
     fun sendText(txt: String) {
         if (!running.get() || !setupReady.get()) return
+        lastActivityMs = System.currentTimeMillis()
         onStatus("Thinking...", "thinking")
         ws?.send(JSONObject().put("clientContent", JSONObject()
             .put("turns", JSONArray().put(JSONObject().put("role", "user").put("parts", JSONArray().put(JSONObject().put("text", txt)))))
@@ -242,7 +256,7 @@ class MayaLiveClient(
             val root = JSONObject(raw)
             if (root.has("setupComplete")) {
                 setupReady.set(true)
-                startMicStream()
+                startMicStream(sessionGen.get())
                 if (lastGreet.isNotBlank()) { sendText(lastGreet); lastGreet = "" }
                 return
             }
@@ -259,11 +273,7 @@ class MayaLiveClient(
             }
 
             val sc = root.optJSONObject("serverContent") ?: return
-            if (sc.optBoolean("interrupted", false)) {
-                playQueue.clear()
-                try { audioTrack?.pause(); audioTrack?.flush(); audioTrack?.play() } catch (_: Throwable) {}
-                outBuf.clear(); onStatus("Listening", "listening")
-            }
+            if (sc.optBoolean("interrupted", false)) interruptPlayback()
 
             sc.optJSONObject("inputTranscription")?.optString("text")?.takeIf { it.isNotEmpty() }?.let { inBuf.append(it) }
             sc.optJSONObject("outputTranscription")?.optString("text")?.takeIf { it.isNotEmpty() }?.let { outBuf.append(it) }
@@ -281,7 +291,7 @@ class MayaLiveClient(
 
             if (sc.optBoolean("turnComplete", false)) {
                 if (outBuf.isNotEmpty()) { onTranscript("maya", outBuf.toString().trim()); outBuf.clear() }
-                onStatus("Listening", "listening")
+                onStatus(if (muted) "Mic Off" else "Listening", if (muted) "muted" else "listening")
             }
         } catch (_: Throwable) {}
     }
@@ -294,7 +304,7 @@ class MayaLiveClient(
     }
 
     fun stop() {
-        manualStop = true; running.set(false); setupReady.set(false)
+        manualStop = true; sessionGen.incrementAndGet(); running.set(false); setupReady.set(false)
         try { ws?.close(1000, "Ended") } catch (_: Throwable) {}; ws = null
         stopAudioOnly()
         onStatus("Idle", "")

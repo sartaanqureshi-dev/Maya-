@@ -15,13 +15,16 @@ import org.json.JSONArray
 import java.io.ByteArrayOutputStream
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.math.abs
 import kotlin.math.sqrt
 
 class MayaFaceEngine(
     private val context: Context,
     private val db: MayaDbHelper,
     private val onState: (state: String, smile: Float, frameB64: String?) -> Unit,
-    private val onEnrolled: (Boolean, String) -> Unit
+    private val onEnrolled: (Boolean, String) -> Unit,
+    private val onGesture: (gesture: String) -> Unit = {},
+    private val onSceneChanged: (frameB64: String) -> Unit = {}
 ) {
     private val executor = Executors.newSingleThreadExecutor()
     private val detector = FaceDetection.getClient(
@@ -33,12 +36,25 @@ class MayaFaceEngine(
     )
     private var provider: ProcessCameraProvider? = null
     private var lastProcessMs = 0L
-    private var isProcessing = AtomicBoolean(false)
+    private val isProcessing = AtomicBoolean(false)
     private var enrollRemaining = 0
     private val enrollSamples = mutableListOf<FloatArray>()
     private var lastEmittedState = "CAMERA_OFF"
     private var noFaceStreak = 0
+
+    private var prevSceneGrid: FloatArray? = null
+    private var lastSceneEmitMs = 0L
+    private var lastWaveMs = 0L
+    private var lastHeadGestureMs = 0L
+    private var lastSmileMs = 0L
+    private var lastYaw = 0f
+    private var yawFlipCount = 0
+    private var lastPitch = 0f
+    private var nodPrimed = false
+    private var smileStreak = 0
+
     @Volatile var active = false
+    @Volatile var gesturesEnabled = true
     @Volatile var latestB64: String? = null
 
     fun start(owner: LifecycleOwner) {
@@ -73,7 +89,8 @@ class MayaFaceEngine(
 
     private fun analyzeFrame(proxy: ImageProxy) {
         val now = System.currentTimeMillis()
-        if (!active || now - lastProcessMs < 900 || !isProcessing.compareAndSet(false, true)) {
+        val interval = if (gesturesEnabled) 450L else 900L
+        if (!active || now - lastProcessMs < interval || !isProcessing.compareAndSet(false, true)) {
             proxy.close(); return
         }
         lastProcessMs = now
@@ -86,15 +103,18 @@ class MayaFaceEngine(
 
             val small = Bitmap.createScaledBitmap(bmp, 640, (640f * bmp.height / bmp.width).toInt().coerceAtLeast(180), true)
             val baos = ByteArrayOutputStream()
-            small.compress(Bitmap.CompressFormat.JPEG, 78, baos)
+            small.compress(Bitmap.CompressFormat.JPEG, 76, baos)
             val b64 = Base64.encodeToString(baos.toByteArray(), Base64.NO_WRAP)
             latestB64 = b64
             small.recycle()
+
+            checkSceneAndWave(bmp, b64, now)
 
             detector.process(InputImage.fromBitmap(bmp, 0))
                 .addOnSuccessListener { faces ->
                     if (faces.isEmpty()) {
                         noFaceStreak++
+                        smileStreak = 0; yawFlipCount = 0; nodPrimed = false
                         if (noFaceStreak >= 3 && lastEmittedState != "NO_FACE") {
                             lastEmittedState = "NO_FACE"; onState("NO_FACE", -1f, null)
                         }
@@ -103,6 +123,9 @@ class MayaFaceEngine(
                         val face = faces.maxByOrNull { it.boundingBox.width() * it.boundingBox.height() }!!
                         val vec = extractDescriptor(bmp, face)
                         val smile = face.smilingProbability ?: -1f
+
+                        if (gesturesEnabled) detectFaceGestures(face, smile, now)
+
                         if (enrollRemaining > 0 && vec != null) {
                             enrollSamples.add(vec); enrollRemaining--
                             if (enrollRemaining == 0) {
@@ -123,6 +146,71 @@ class MayaFaceEngine(
                 }
                 .addOnFailureListener { bmp.recycle(); isProcessing.set(false) }
         } catch (_: Throwable) { isProcessing.set(false) } finally { proxy.close() }
+    }
+
+    private fun checkSceneAndWave(bmp: Bitmap, b64: String, now: Long) {
+        val gridBmp = Bitmap.createScaledBitmap(bmp, 16, 16, true)
+        val cur = FloatArray(256)
+        for (i in 0 until 256) {
+            val px = gridBmp.getPixel(i % 16, i / 16)
+            cur[i] = 0.299f * Color.red(px) + 0.587f * Color.green(px) + 0.114f * Color.blue(px)
+        }
+        gridBmp.recycle()
+
+        val prev = prevSceneGrid
+        prevSceneGrid = cur
+        if (prev == null) return
+
+        var totalDiff = 0f
+        var topMotion = 0f
+        for (i in 0 until 256) {
+            val d = abs(cur[i] - prev[i])
+            totalDiff += d
+            if (i < 96 && d > 28f) topMotion += 1f
+        }
+        val avgDiff = totalDiff / 256f
+
+        if (avgDiff > 22f && now - lastSceneEmitMs > 22000L) {
+            lastSceneEmitMs = now
+            onSceneChanged(b64)
+        }
+        if (gesturesEnabled && topMotion >= 26f && avgDiff in 14f..55f && now - lastWaveMs > 2600L) {
+            lastWaveMs = now
+            onGesture("WAVE")
+        }
+    }
+
+    private fun detectFaceGestures(face: Face, smile: Float, now: Long) {
+        val yaw = face.headEulerAngleY
+        val pitch = face.headEulerAngleX
+
+        if ((lastYaw > 14f && yaw < -14f) || (lastYaw < -14f && yaw > 14f)) {
+            yawFlipCount++
+            if (yawFlipCount >= 1 && now - lastHeadGestureMs > 2800L) {
+                lastHeadGestureMs = now; yawFlipCount = 0
+                onGesture("HEAD_SHAKE")
+            }
+        } else if (abs(yaw) < 8f) {
+            yawFlipCount = 0
+        }
+        lastYaw = yaw
+
+        if (pitch < -12f) nodPrimed = true
+        else if (nodPrimed && pitch > -3f && lastPitch < -8f && now - lastHeadGestureMs > 2800L) {
+            nodPrimed = false; lastHeadGestureMs = now
+            onGesture("HEAD_NOD")
+        }
+        lastPitch = pitch
+
+        if (smile >= 0.85f) {
+            smileStreak++
+            if (smileStreak >= 3 && now - lastSmileMs > 12000L) {
+                lastSmileMs = now; smileStreak = 0
+                onGesture("SMILE")
+            }
+        } else {
+            smileStreak = 0
+        }
     }
 
     private fun extractDescriptor(bmp: Bitmap, face: Face): FloatArray? {

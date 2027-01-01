@@ -7,7 +7,10 @@ import android.app.SearchManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.pdf.PdfRenderer
 import android.hardware.camera2.*
 import android.media.AudioManager
 import android.media.ToneGenerator
@@ -56,6 +59,12 @@ class MainActivity : AppCompatActivity() {
     private var isWaking = false
     private var lastStateJson = ""
     private var lastOwnerGreetMs = 0L
+    private var lastAwarenessPulseMs = 0L
+    private var lastNotifPulseMs = 0L
+    private var awayMinutesAtOpen = 0L
+
+    @Volatile private var awarenessOn = true
+    @Volatile private var gesturesOn = true
     @Volatile private var liveCamStream = false
     private val camStreamHandler = Handler(Looper.getMainLooper())
 
@@ -68,8 +77,8 @@ class MainActivity : AppCompatActivity() {
         if (uri != null) Thread {
             try {
                 val bmp = android.graphics.BitmapFactory.decodeStream(contentResolver.openInputStream(uri)) ?: return@Thread
-                val sc = android.graphics.Bitmap.createScaledBitmap(bmp, 300, 300, true)
-                val out = ByteArrayOutputStream(); sc.compress(android.graphics.Bitmap.CompressFormat.JPEG, 90, out)
+                val sc = Bitmap.createScaledBitmap(bmp, 300, 300, true)
+                val out = ByteArrayOutputStream(); sc.compress(Bitmap.CompressFormat.JPEG, 90, out)
                 val b64 = "data:image/jpeg;base64," + Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP)
                 runOnUiThread { webView.evaluateJavascript("window.setCustomAvatar(${JSONObject.quote(b64)})", null) }
             } catch (_: Throwable) {}
@@ -81,8 +90,8 @@ class MainActivity : AppCompatActivity() {
             try {
                 val bmp = android.graphics.BitmapFactory.decodeStream(contentResolver.openInputStream(uri)) ?: return@Thread
                 val r = minOf(1024f / bmp.width, 1024f / bmp.height, 1f)
-                val sc = android.graphics.Bitmap.createScaledBitmap(bmp, (bmp.width * r).toInt().coerceAtLeast(1), (bmp.height * r).toInt().coerceAtLeast(1), true)
-                val out = ByteArrayOutputStream(); sc.compress(android.graphics.Bitmap.CompressFormat.JPEG, 85, out)
+                val sc = Bitmap.createScaledBitmap(bmp, (bmp.width * r).toInt().coerceAtLeast(1), (bmp.height * r).toInt().coerceAtLeast(1), true)
+                val out = ByteArrayOutputStream(); sc.compress(Bitmap.CompressFormat.JPEG, 85, out)
                 if (sc != bmp) bmp.recycle()
                 val b64 = Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP)
                 runOnUiThread { webView.evaluateJavascript("window.onMayaEvent('sys','📄 Photo/Doc Maya ko bheja gaya...')", null) }
@@ -100,10 +109,19 @@ class MainActivity : AppCompatActivity() {
             } catch (_: Throwable) {}
         }.start()
     }
+
+    private val memoryFilesLauncher = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        if (uris.isNotEmpty()) Thread { importLifeMemoryFiles(uris) }.start()
+    }
+
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         sec = MayaSecureStorage(this); db = MayaDbHelper(this)
+        val prevTs = db.getMeta("last_active_ts", "0").toLongOrNull() ?: 0L
+        awayMinutesAtOpen = if (prevTs > 0L) ((System.currentTimeMillis() - prevTs) / 60000L).coerceAtLeast(0L) else 0L
+        db.setMeta("last_active_ts", System.currentTimeMillis().toString())
+
         try { window.statusBarColor = Color.parseColor("#040c1a"); window.navigationBarColor = Color.parseColor("#030814") } catch (_: Throwable) {}
         val root = FrameLayout(this).apply { setBackgroundColor(Color.parseColor("#030814")) }
         webView = WebView(this); root.addView(webView); setContentView(root)
@@ -120,16 +138,40 @@ class MainActivity : AppCompatActivity() {
             onState = { st, smile, b64 ->
                 runOnUiThread { webView.evaluateJavascript("window.onFaceUpdate(${JSONObject.quote(st)},$smile)", null) }
                 val now = System.currentTimeMillis()
-                if ((st == "OWNER_USAMA" || st == "FACE_UNENROLLED") && now - lastOwnerGreetMs > 120000L && liveClient?.isRunning() == true) {
-                    lastOwnerGreetMs = now; if (b64 != null) liveClient?.sendImageFrame(b64)
-                    liveClient?.sendText(if (st == "OWNER_USAMA") "[CAMERA: Owner Usama arrived! Greet warmly by name.]" else "[CAMERA: Face detected, greet Usama warmly.]")
-                } else if (st == "UNKNOWN_FACE" && now - lastOwnerGreetMs > 120000L && liveClient?.isRunning() == true) {
+                if (awarenessOn && (st == "OWNER_USAMA" || st == "FACE_UNENROLLED") && now - lastOwnerGreetMs > 90000L && liveClient?.isRunning() == true) {
                     lastOwnerGreetMs = now
-                    liveClient?.sendText("[CAMERA: Unrecognized person looking at Usama's phone. Ask politely who they are.]")
+                    if (b64 != null) liveClient?.sendImageFrame(b64)
+                    liveClient?.sendText("[AWARENESS_CAMERA: Usama camera ke samne aaya hai. Image dhyan se dekho (uska chehra, haath, koi chot, book ya mood) aur sirf ek natural, caring chhoti baat bolo.]")
+                } else if (awarenessOn && st == "UNKNOWN_FACE" && now - lastOwnerGreetMs > 90000L && liveClient?.isRunning() == true) {
+                    lastOwnerGreetMs = now
+                    if (b64 != null) liveClient?.sendImageFrame(b64)
+                    liveClient?.sendText("[AWARENESS_CAMERA: Koi unknown shakhs Usama ke phone ko dekh raha hai. Narmi se pucho ke wo kaun hain.]")
                 }
             },
-            onEnrolled = { _, msg -> runOnUiThread { webView.evaluateJavascript("window.onMayaEvent('sys',${JSONObject.quote(msg)})", null) } }
+            onEnrolled = { _, msg -> runOnUiThread { webView.evaluateJavascript("window.onMayaEvent('sys',${JSONObject.quote(msg)})", null) } },
+            onGesture = { gesture -> handleCameraGesture(gesture) },
+            onSceneChanged = { b64 ->
+                val now = System.currentTimeMillis()
+                if (awarenessOn && liveClient?.isRunning() == true && now - lastAwarenessPulseMs > 28000L) {
+                    lastAwarenessPulseMs = now
+                    liveClient?.sendImageFrame(b64)
+                    liveClient?.sendText("[AWARENESS_SCENE_CHANGE: Camera ke samne kuch movement/change hua hai. Image dekho—agar Usama kuch dikha raha hai, haath pe kuch hua hai, ya kuch naya notice ho to naturally pucho, warna sirf chhota reaction do.]")
+                }
+            }
         )
+
+        MayaNotificationService.onNewNotif = { entry ->
+            val now = System.currentTimeMillis()
+            if (awarenessOn && liveClient?.isRunning() == true && now - lastNotifPulseMs > 20000L) {
+                lastNotifPulseMs = now
+                runOnUiThread { webView.evaluateJavascript("window.onAwarenessState(${JSONObject.quote("Notif: $entry")})", null) }
+                Thread { liveClient?.sendText("[AWARENESS_DEVICE_EVENT: Nayi notification aayi: $entry. Usama ko chhote jumle me inform karo.]") }.start()
+            }
+        }
+
+        MayaAccessibilityService.onAppSwitched = { appName ->
+            runOnUiThread { webView.evaluateJavascript("window.onAwarenessState(${JSONObject.quote("Active: $appName")})", null) }
+        }
 
         MayaVoiceService.onBubbleTap = {
             if (wakeWordFlag && liveClient?.isRunning() != true) runOnUiThread { triggerWakeLive("") }
@@ -155,8 +197,110 @@ class MainActivity : AppCompatActivity() {
         try { permLauncher.launch(perms.toTypedArray()) } catch (_: Throwable) {}
     }
 
-    override fun onResume() { super.onResume(); if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) faceEngine?.start(this) }
-    override fun onPause() { faceEngine?.stop(); super.onPause() }
+    private fun handleCameraGesture(gesture: String) {
+        if (!gesturesOn) return
+        val label = when (gesture) {
+            "WAVE" -> {
+                mutedFlag = !mutedFlag
+                liveClient?.muted = mutedFlag
+                MayaVoiceService.instance?.updateBubbleState(mutedFlag, false)
+                runOnUiThread {
+                    webView.evaluateJavascript("window.setHoloStatus(${JSONObject.quote(if (mutedFlag) "Mic Off" else "Listening")},${JSONObject.quote(if (mutedFlag) "muted" else "listening")})", null)
+                }
+                if (mutedFlag) "👋 Wave: Mic Muted" else "👋 Wave: Mic Active"
+            }
+            "HEAD_SHAKE" -> {
+                liveClient?.interruptPlayback()
+                "🙅 Head Shake: Interrupted"
+            }
+            "HEAD_NOD" -> {
+                if (wakeWordFlag && liveClient?.isRunning() != true) runOnUiThread { triggerWakeLive("") }
+                else if (liveClient?.isRunning() == true) Thread { liveClient?.sendText("[GESTURE: Usama ne haan me sar hilaya (nod).]") }.start()
+                "🙂 Head Nod: Confirmed"
+            }
+            "SMILE" -> {
+                if (awarenessOn && liveClient?.isRunning() == true) Thread { liveClient?.sendText("[GESTURE: Usama muskura raha hai 😊]") }.start()
+                "😊 Smile Detected"
+            }
+            else -> gesture
+        }
+        runOnUiThread { webView.evaluateJavascript("window.onGestureDetected(${JSONObject.quote(gesture)},${JSONObject.quote(label)})", null) }
+    }
+
+    private fun importLifeMemoryFiles(uris: List<Uri>) {
+        val gKey = sec.getSecret("gemini_key")
+        var savedCount = 0
+        runOnUiThread { webView.evaluateJavascript("window.onMayaEvent('sys','📂 Files read ho rahi hain, memories extract ki ja rahi hain...')", null) }
+        for (uri in uris) {
+            try {
+                val mime = contentResolver.getType(uri) ?: ""
+                var rawText = ""
+                if (mime.startsWith("image/")) {
+                    val bmp = android.graphics.BitmapFactory.decodeStream(contentResolver.openInputStream(uri))
+                    if (bmp != null && gKey.isNotBlank()) {
+                        val r = minOf(1024f / bmp.width, 1024f / bmp.height, 1f)
+                        val sc = Bitmap.createScaledBitmap(bmp, (bmp.width * r).toInt().coerceAtLeast(1), (bmp.height * r).toInt().coerceAtLeast(1), true)
+                        val out = ByteArrayOutputStream(); sc.compress(Bitmap.CompressFormat.JPEG, 82, out)
+                        if (sc != bmp) bmp.recycle()
+                        val b64 = Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP)
+                        rawText = MayaBridge().callRestSearchOrChat(gKey, "Extract key life facts or notes about Usama from this image in short bullet lines.", false, b64)
+                    }
+                } else if (mime == "application/pdf") {
+                    contentResolver.openFileDescriptor(uri, "r")?.use { pfd ->
+                        PdfRenderer(pfd).use { renderer ->
+                            val sb = StringBuilder()
+                            for (p in 0 until minOf(4, renderer.pageCount)) {
+                                renderer.openPage(p).use { page ->
+                                    val bmp = Bitmap.createBitmap(page.width.coerceAtMost(1024), page.height.coerceAtMost(1400), Bitmap.Config.ARGB_8888)
+                                    Canvas(bmp).drawColor(Color.WHITE)
+                                    page.render(bmp, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                                    val out = ByteArrayOutputStream(); bmp.compress(Bitmap.CompressFormat.JPEG, 80, out); bmp.recycle()
+                                    if (gKey.isNotBlank()) {
+                                        val b64 = Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP)
+                                        sb.append(MayaBridge().callRestSearchOrChat(gKey, "Read this PDF page and extract key personal memories/facts in short sentences.", false, b64)).append("\n")
+                                    }
+                                }
+                            }
+                            rawText = sb.toString()
+                        }
+                    }
+                } else {
+                    rawText = contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }?.take(8000) ?: ""
+                }
+
+                if (rawText.isNotBlank()) {
+                    val lines = if (gKey.isNotBlank()) {
+                        val summary = MayaBridge().callRestSearchOrChat(gKey, "Is text se Usama ki life ki important memories/facts nikal kar har fact ek alag line me likho (bina numbering/bullets ke, sirf short Roman Urdu/English sentences):\n\n$rawText", false)
+                        summary.lines()
+                    } else rawText.lines()
+                    for (line in lines) {
+                        val clean = line.trim().removePrefix("-").removePrefix("*").trim()
+                        if (clean.length in 5..220 && !clean.startsWith("Search/Chat error")) {
+                            if (db.addMemory(clean, "imported")) savedCount++
+                        }
+                    }
+                }
+            } catch (_: Throwable) {}
+        }
+        runOnUiThread {
+            webView.evaluateJavascript("window.onMayaEvent('sys',${JSONObject.quote("🧠 $savedCount life memories file se import ho gayin!")})", null)
+            if (liveClient?.isRunning() == true) Thread { liveClient?.sendText("Usama ne abhi apni drive/files se $savedCount life memories import ki hain. Warmly acknowledge karo aur bolo ke aapne unki memories parh li hain.") }.start()
+        }
+    }
+    override fun onResume() {
+        super.onResume()
+        val prevTs = db.getMeta("last_active_ts", "0").toLongOrNull() ?: 0L
+        awayMinutesAtOpen = if (prevTs > 0L) ((System.currentTimeMillis() - prevTs) / 60000L).coerceAtLeast(0L) else 0L
+        db.setMeta("last_active_ts", System.currentTimeMillis().toString())
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) faceEngine?.start(this)
+    }
+
+    override fun onPause() {
+        db.setMeta("last_active_ts", System.currentTimeMillis().toString())
+        faceEngine?.stop()
+        super.onPause()
+    }
+
     override fun onDestroy() {
         wakeWordFlag = false; liveCamStream = false; camStreamHandler.removeCallbacksAndMessages(null)
         try { netCb?.let { (getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager).unregisterNetworkCallback(it) } } catch (_: Throwable) {}
@@ -204,6 +348,7 @@ class MainActivity : AppCompatActivity() {
             runOnUiThread { webView.evaluateJavascript("window.onTelemetryUpdate(${JSONObject.quote(payload)})", null) }
         } catch (_: Throwable) {}
     }
+
     private fun isMayaWord(t: String): Boolean = listOf("maya","maiya","mayaa","meya","maia","miya","مایا","مایہ","مايا","میاں").any { t.lowercase().contains(it) }
 
     private fun startStandbyWake() {
@@ -261,16 +406,39 @@ class MainActivity : AppCompatActivity() {
         @JavascriptInterface fun saveGeminiKey(k: String) { sec.saveSecret("gemini_key", k.trim()) }
         @JavascriptInterface fun pickAvatar() { runOnUiThread { try { imgLauncher.launch("image/*") } catch (_: Throwable) {} } }
         @JavascriptInterface fun pickDocToRead() { runOnUiThread { try { docLauncher.launch("image/*") } catch (_: Throwable) {} } }
+        @JavascriptInterface fun pickMemoryFiles() { runOnUiThread { try { memoryFilesLauncher.launch(arrayOf("text/*", "application/pdf", "application/json", "image/*")) } catch (_: Throwable) {} } }
         @JavascriptInterface fun openDialer() { try { startActivity(Intent(Intent.ACTION_DIAL).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (_: Throwable) {} }
         @JavascriptInterface fun enrollOwnerFace() { faceEngine?.startEnrollment(); runOnUiThread { webView.evaluateJavascript("window.onMayaEvent('sys','📸 Camera ki taraf 2 sec dekhein...')", null) } }
         @JavascriptInterface fun setCameraActive(on: Boolean) { runOnUiThread { if (on) faceEngine?.start(this@MainActivity) else faceEngine?.stop() } }
-        @JavascriptInterface fun setLiveMute(m: Boolean) { mutedFlag = m; liveClient?.muted = m; MayaVoiceService.instance?.updateBubbleState(m, false) }
+        @JavascriptInterface fun setLiveMute(m: Boolean) { mutedFlag = m; liveClient?.muted = m; MayaVoiceService.instance?.updateBubbleState(m, false); runOnUiThread { webView.evaluateJavascript("window.setHoloStatus(${JSONObject.quote(if (m) "Mic Off" else "Listening")},${JSONObject.quote(if (m) "muted" else "listening")})", null) } }
         @JavascriptInterface fun setVoiceLock(on: Boolean) { voiceLockFlag = on; liveClient?.ownerVoiceOnly = on }
+        @JavascriptInterface fun setAwarenessMode(on: Boolean) { awarenessOn = on; runOnUiThread { webView.evaluateJavascript("window.onAwarenessState(${JSONObject.quote(if (on) "Awareness ON" else "Awareness OFF")})", null) } }
+        @JavascriptInterface fun setGestureMode(on: Boolean) { gesturesOn = on; faceEngine?.gesturesEnabled = on }
         @JavascriptInterface fun sendLiveCamSnap() { faceEngine?.latestB64?.let { Thread { liveClient?.sendImageFrame(it) }.start() } }
         @JavascriptInterface fun setLiveCamStream(on: Boolean) {
             liveCamStream = on; camStreamHandler.removeCallbacksAndMessages(null)
             if (on) camStreamHandler.postDelayed(object : Runnable { override fun run() { if (liveCamStream && liveClient?.isRunning() == true && faceEngine?.active == true) faceEngine?.latestB64?.let { Thread { liveClient?.sendImageFrame(it) }.start() }; if (liveCamStream) camStreamHandler.postDelayed(this, 3500L) } }, 1500L)
         }
+
+        @JavascriptInterface fun requestVisual(title: String, topic: String) {
+            Thread {
+                val svg = generateVisualDiagram(title, topic)
+                if (liveClient?.isRunning() == true) liveClient?.sendText("Usama ne Visual Hub me '$title' open kiya hai. Isko short aur interesting tareeqe se explain karo.")
+                else {
+                    val gKey = sec.getSecret("gemini_key")
+                    if (gKey.isNotBlank()) {
+                        val ans = callRestSearchOrChat(gKey, "'$title' ko 2-3 simple Roman Urdu sentences me explain karo.", false)
+                        db.addMessage("maya", ans)
+                        runOnUiThread { webView.evaluateJavascript("window.onMayaEvent('maya',${JSONObject.quote(ans)})", null) }
+                    }
+                }
+                if (svg.isBlank()) runOnUiThread { webView.evaluateJavascript("window.onMayaEvent('sys','Visual Hub ke liye Gemini API key check karein.')", null) }
+            }.start()
+        }
+
+        @JavascriptInterface fun getVisualsJson(): String = db.getVisualsJson().toString()
+        @JavascriptInterface fun deleteVisual(id: Long) { db.deleteVisual(id) }
+
         @JavascriptInterface fun enrollOwnerVoice() {
             Thread {
                 val was = liveClient?.isRunning() == true; liveClient?.stop()
@@ -323,6 +491,28 @@ class MainActivity : AppCompatActivity() {
         }
         @JavascriptInterface fun setWakeMode(on: Boolean, stJson: String) { lastStateJson = stJson; wakeWordFlag = on; if (on) startStandbyWake() else { try { wakeRec?.destroy() } catch (_: Throwable) {}; wakeRec = null; startLiveCall(stJson) } }
         @JavascriptInterface fun startLiveCall(stateJson: String) { lastStateJson = stateJson; startLiveInternal(sec.getSecret("gemini_key"), stateJson, "") }
+        fun generateVisualDiagram(title: String, topic: String): String {
+            val gKey = sec.getSecret("gemini_key"); if (gKey.isBlank()) return ""
+            val prompt = """
+                Create a clean, futuristic holographic technical diagram in pure SVG for: "$title" ($topic).
+                Rules:
+                - Output ONLY raw <svg ...>...</svg> markup (no markdown fences, no explanation).
+                - Use viewBox="0 0 600 340" and background fill="#040d1a".
+                - Use glowing cyan (#00e5ff), violet (#8b5cf6), soft white (#eaf6ff), and green (#00e676) strokes, blueprints, grid lines, callout labels, and subtle SVG <animate> / <animateTransform> elements so it looks alive.
+                - Keep all text crisp and readable inside the 600x340 frame.
+            """.trimIndent()
+            var svg = callRestSearchOrChat(gKey, prompt, false)
+            svg = svg.replace("```svg", "").replace("```xml", "").replace("```", "").trim()
+            val startIdx = svg.indexOf("<svg"); val endIdx = svg.lastIndexOf("</svg>")
+            if (startIdx >= 0 && endIdx > startIdx) {
+                svg = svg.substring(startIdx, endIdx + 6)
+                val id = db.addVisual(title, svg)
+                runOnUiThread { webView.evaluateJavascript("window.onVisualReady($id,${JSONObject.quote(title)},${JSONObject.quote(svg)})", null) }
+                return svg
+            }
+            return ""
+        }
+
         fun startLiveInternal(gKey: String, stateJson: String, initialCmd: String) {
             if (!isOnline()) { runOnUiThread { webView.evaluateJavascript("window.setHoloStatus('Offline Mode','')", null); webView.evaluateJavascript("window.onMayaEvent('sys','📶 Internet off hai — Offline Controls active hain.')", null) }; return }
             if (gKey.isBlank() || ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED || liveClient?.isRunning() == true) return
@@ -334,7 +524,8 @@ class MainActivity : AppCompatActivity() {
                     val memStr = db.getMemoriesSummary()
                     val histArr = db.getRecentMessagesJson(8)
                     val histStr = (0 until histArr.length()).joinToString("\n") { val o = histArr.getJSONObject(it); "${o.getString("role")}: ${o.getString("text")}" }
-                    val sys = "You are MAYA (age ${c.optString("age","21")}), ${c.optString("userName","Usama")}'s warm Pakistani female AI companion. Speak natural short Roman Urdu/Urdu & English. ${c.optString("custom","")}. Weather=$cachedWeather, Bat=$bat%, Time=${Date()}.\nMemories:\n$memStr\nRecent:\n$histStr\nWORLD INFO RULE: ALWAYS call web_search for current news, scores, prices, or live facts! Use tools immediately: web_search, play_youtube, call_contact, send_whatsapp, open_map, control_device, screen_control, set_alarm, look_at_camera, save_memory, save_note, add_reminder, go_to_sleep."
+                    val awayNote = if (awayMinutesAtOpen >= 20L) "Usama was away for $awayMinutesAtOpen minutes." else "Usama just opened the app."
+                    val sys = "You are MAYA (age ${c.optString("age","21")}), ${c.optString("userName","Usama")}'s emotional, caring, playful Pakistani female AI companion. Speak natural short Roman Urdu/Urdu & English. ${c.optString("custom","")}. Weather=$cachedWeather, Bat=$bat%, Time=${Date()}, $awayNote\nMemories:\n$memStr\nRecent:\n$histStr\nPROACTIVE AWARENESS: When you receive [AWARENESS_...] camera/device updates, notice details like Usama's face, mood, hand/injury, objects, or absence and respond warmly like a real companion. When Usama asks to draw/show/explain any visual, blueprint, or science concept, ALWAYS call draw_visual while explaining! Use web_search for live news/scores/facts. Tools: web_search, draw_visual, play_youtube, call_contact, send_whatsapp, open_map, control_device, screen_control, set_alarm, look_at_camera, save_memory, save_note, add_reminder, go_to_sleep."
                     if (liveClient == null) {
                         liveClient = MayaLiveClient(this@MainActivity,
                             onStatus = { txt, mode -> MayaVoiceService.instance?.updateBubbleState(mutedFlag, mode=="speaking"); runOnUiThread { webView.evaluateJavascript("window.setHoloStatus(${JSONObject.quote(txt)},${JSONObject.quote(mode)})", null) } },
@@ -342,6 +533,12 @@ class MainActivity : AppCompatActivity() {
                             onToolCall = { name, args ->
                                 val out = when (name) {
                                     "web_search" -> callRestSearchOrChat(gKey, args.optString("query"), true)
+                                    "draw_visual" -> {
+                                        val title = args.optString("title").ifBlank { args.optString("topic") }
+                                        val topic = args.optString("topic").ifBlank { title }
+                                        Thread { generateVisualDiagram(title, topic) }.start()
+                                        "Drawing '$title' in Visual Hub now. Explain it while it renders."
+                                    }
                                     "play_youtube" -> executeMobileAction("PLAY_YOUTUBE", args.optString("query"))
                                     "call_contact" -> resolveAndCall(args.optString("target"))
                                     "send_whatsapp" -> sendWhatsApp(args.optString("target"), args.optString("message"))
@@ -363,11 +560,14 @@ class MainActivity : AppCompatActivity() {
                     lastOwnerGreetMs = System.currentTimeMillis()
                     liveClient?.ownerVoiceOnly = voiceLockFlag; liveClient?.autoSleepIdle = wakeWordFlag
                     liveClient?.onAutoSleep = { if (wakeWordFlag) runOnUiThread { startStandbyWake() } }
-                    val greet = if (initialCmd.isNotBlank()) initialCmd else "Usama ne app open ki hai. Weather ($cachedWeather) aur recent chat dekh kar ek naya, natural chhota greeting bolo."
+                    val greet = if (initialCmd.isNotBlank()) initialCmd
+                    else if (awayMinutesAtOpen >= 30L) "Usama $awayMinutesAtOpen minute baad wapas aaye hain. Weather ($cachedWeather) dekh kar ek caring, playful Roman Urdu greeting bolo ke aapne unki kami mehsoos ki."
+                    else "Usama ne app open ki hai. Weather ($cachedWeather) aur recent chat dekh kar ek naya, natural chhota greeting bolo."
                     liveClient?.start(gKey, sys, greet)
                 } catch (e: Throwable) { runOnUiThread { webView.evaluateJavascript("window.onMayaEvent('sys',${JSONObject.quote("Live Err: ${e.message}")})", null) } }
             }.start()
         }
+
         fun callRestSearchOrChat(gKey: String, q: String, useSearch: Boolean, imageB64: String? = null): String {
             val parts = JSONArray().put(JSONObject().put("text", q))
             if (imageB64 != null) parts.put(JSONObject().put("inlineData", JSONObject().put("mimeType", "image/jpeg").put("data", imageB64)))
@@ -376,9 +576,11 @@ class MainActivity : AppCompatActivity() {
             var err = "Search error"
             for (m in listOf("gemini-3.5-flash-lite", "gemini-3.8-flash", "gemini-3.1-flash-lite")) {
                 try {
-                    val conn = (URL("https://generativelanguage.googleapis.com/v1beta/models/$m:generateContent").openConnection() as HttpURLConnection).apply { requestMethod = "POST"; setRequestProperty("Content-Type", "application/json"); setRequestProperty("x-goog-api-key", gKey); doOutput = true; connectTimeout = 10000; readTimeout = 18000 }
+                    val conn = (URL("https://generativelanguage.googleapis.com/v1beta/models/$m:generateContent").openConnection() as HttpURLConnection).apply { requestMethod = "POST"; setRequestProperty("Content-Type", "application/json"); setRequestProperty("x-goog-api-key", gKey); doOutput = true; connectTimeout = 10000; readTimeout = 20000 }
                     OutputStreamWriter(conn.outputStream).use { it.write(payload.toString()) }
-                    val code = conn.responseCode; val resp = BufferedReader(InputStreamReader(if (code in 200..299) conn.inputStream else conn.errorStream)).use { it.readText() }
+                    val code = conn.responseCode
+                    val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+                    val resp = stream?.let { BufferedReader(InputStreamReader(it)).use { r -> r.readText() } } ?: "{}"
                     val root = JSONObject(resp)
                     if (code in 200..299) {
                         val pArr = root.getJSONArray("candidates").getJSONObject(0).getJSONObject("content").getJSONArray("parts")
@@ -390,7 +592,6 @@ class MainActivity : AppCompatActivity() {
             }
             return "Search/Chat error: $err"
         }
-
         private fun handleOfflineCommand(txt: String): String {
             val l = txt.lowercase()
             return when {
@@ -442,8 +643,17 @@ class MainActivity : AppCompatActivity() {
 
         private fun setAlarmOrTimer(mode: String, hStr: String, mStr: String, lbl: String): String {
             return try {
-                if (mode.equals("TIMER", true)) { val s = ((hStr.toIntOrNull()?:0)*60)+(mStr.toIntOrNull()?:1)*60; startActivity(Intent(AlarmClock.ACTION_SET_TIMER).putExtra(AlarmClock.EXTRA_LENGTH, s.coerceAtLeast(10)).putExtra(AlarmClock.EXTRA_MESSAGE, lbl.ifBlank{"MAYA Timer"}).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); "Timer opened" }
-                else { val h=(hStr.toIntOrNull()?:7).coerceIn(0,23); val m=(mStr.toIntOrNull()?:0).coerceIn(0,59); startActivity(Intent(AlarmClock.ACTION_SET_ALARM).putExtra(AlarmClock.EXTRA_HOUR, h).putExtra(AlarmClock.EXTRA_MINUTES, m).putExtra(AlarmClock.EXTRA_MESSAGE, lbl.ifBlank{"MAYA Alarm"}).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); "Alarm set for $h:$m" }
+                if (mode.equals("TIMER", true)) {
+                    val h = hStr.toIntOrNull() ?: 0
+                    val m = mStr.toIntOrNull() ?: (if (h > 0) 0 else 1)
+                    val s = (h * 3600) + (m * 60)
+                    startActivity(Intent(AlarmClock.ACTION_SET_TIMER).putExtra(AlarmClock.EXTRA_LENGTH, s.coerceAtLeast(10)).putExtra(AlarmClock.EXTRA_MESSAGE, lbl.ifBlank{"MAYA Timer"}).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                    "Timer opened"
+                } else {
+                    val h=(hStr.toIntOrNull()?:7).coerceIn(0,23); val m=(mStr.toIntOrNull()?:0).coerceIn(0,59)
+                    startActivity(Intent(AlarmClock.ACTION_SET_ALARM).putExtra(AlarmClock.EXTRA_HOUR, h).putExtra(AlarmClock.EXTRA_MINUTES, m).putExtra(AlarmClock.EXTRA_MESSAGE, lbl.ifBlank{"MAYA Alarm"}).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                    "Alarm set for $h:$m"
+                }
             } catch (e: Throwable) { "Alarm error: ${e.message}" }
         }
         private fun executeMobileAction(rawAction: String, target: String): String {
@@ -481,7 +691,28 @@ class MainActivity : AppCompatActivity() {
                     "TYPE_TEXT" -> { val acc = MayaAccessibilityService.instance ?: return "Enable Accessibility"; if (acc.typeText(target)) "Typed $target" else "No input box" }
                     "READ_SCREEN" -> MayaAccessibilityService.instance?.readScreen() ?: "Enable Accessibility"
                     "READ_NOTIFICATIONS" -> if (MayaNotificationService.instance==null) "Enable Notifications" else MayaNotificationService.recent.take(5).joinToString(" ; ").ifBlank{"No new notifications"}
-                    "OPEN_APP" -> { if (target.contains("maya",true)) { runOnUiThread { ctx.startActivity(Intent(this@MainActivity, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or Intent.FLAG_ACTIVITY_SINGLE_TOP)) }; "Returned to MAYA" } else { val pm = packageManager; val apps = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) pm.getInstalledApplications(PackageManager.ApplicationInfoFlags.of(0)) else @Suppress("DEPRECATION") pm.getInstalledApplications(PackageManager.GET_META_DATA); var ok=false; for (a in apps) if (pm.getApplicationLabel(a).toString().contains(target,true)) { pm.getLaunchIntentForPackage(a.packageName)?.let{it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);ctx.startActivity(it);ok=true}; break }; if(ok) "Opened $target" else "App $target not found" } }
+                    "OPEN_APP" -> {
+                        if (target.contains("maya",true)) {
+                            runOnUiThread { ctx.startActivity(Intent(this@MainActivity, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or Intent.FLAG_ACTIVITY_SINGLE_TOP)) }
+                            "Returned to MAYA"
+                        } else {
+                            val pm = packageManager
+                            val apps = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) pm.getInstalledApplications(PackageManager.ApplicationInfoFlags.of(0)) else @Suppress("DEPRECATION") pm.getInstalledApplications(PackageManager.GET_META_DATA)
+                            var ok = false
+                            for (a in apps) {
+                                if (pm.getApplicationLabel(a).toString().contains(target, true)) {
+                                    val launch = pm.getLaunchIntentForPackage(a.packageName)
+                                    if (launch != null) {
+                                        launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                        ctx.startActivity(launch)
+                                        ok = true
+                                        break
+                                    }
+                                }
+                            }
+                            if (ok) "Opened $target" else "App $target not found"
+                        }
+                    }
                     else -> "Unsupported: $action"
                 }
             } catch (e: Throwable) { "Action error: ${e.message}" }
