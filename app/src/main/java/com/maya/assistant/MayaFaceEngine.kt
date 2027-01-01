@@ -35,6 +35,7 @@ class MayaFaceEngine(
             .build()
     )
     private var provider: ProcessCameraProvider? = null
+    private var lifecycleOwner: LifecycleOwner? = null
     private var lastProcessMs = 0L
     private val isProcessing = AtomicBoolean(false)
     private var enrollRemaining = 0
@@ -54,14 +55,31 @@ class MayaFaceEngine(
     private var smileStreak = 0
 
     @Volatile var active = false
+    @Volatile var useBackCamera = false
     @Volatile var gesturesEnabled = true
     @Volatile var latestB64: String? = null
 
     fun start(owner: LifecycleOwner) {
+        lifecycleOwner = owner
         if (ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
             onState("NO_PERMISSION", -1f, null); return
         }
         active = true
+        bindCamera(owner)
+    }
+
+    fun switchCamera(back: Boolean): Boolean {
+        useBackCamera = back
+        val owner = lifecycleOwner ?: return false
+        if (ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) return false
+        active = true
+        lastEmittedState = if (back) "BACK_CAM" else "NO_FACE"
+        onState(lastEmittedState, -1f, null)
+        ContextCompat.getMainExecutor(context).execute { bindCamera(owner) }
+        return true
+    }
+
+    private fun bindCamera(owner: LifecycleOwner) {
         val future = ProcessCameraProvider.getInstance(context)
         future.addListener({
             try {
@@ -70,8 +88,9 @@ class MayaFaceEngine(
                     .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
                     .build()
                 analysis.setAnalyzer(executor) { proxy -> analyzeFrame(proxy) }
+                val sel = if (useBackCamera) CameraSelector.DEFAULT_BACK_CAMERA else CameraSelector.DEFAULT_FRONT_CAMERA
                 provider?.unbindAll()
-                provider?.bindToLifecycle(owner, CameraSelector.DEFAULT_FRONT_CAMERA, analysis)
+                provider?.bindToLifecycle(owner, sel, analysis)
             } catch (_: Throwable) { onState("CAMERA_ERROR", -1f, null) }
         }, ContextCompat.getMainExecutor(context))
     }
@@ -97,7 +116,7 @@ class MayaFaceEngine(
         try {
             val rawBmp = proxy.toBitmap()
             val rot = proxy.imageInfo.rotationDegrees.toFloat()
-            val mat = Matrix().apply { postRotate(rot); postScale(-1f, 1f) }
+            val mat = Matrix().apply { postRotate(rot); if (!useBackCamera) postScale(-1f, 1f) }
             val bmp = Bitmap.createBitmap(rawBmp, 0, 0, rawBmp.width, rawBmp.height, mat, true)
             if (rawBmp != bmp) rawBmp.recycle()
 
@@ -112,7 +131,9 @@ class MayaFaceEngine(
 
             detector.process(InputImage.fromBitmap(bmp, 0))
                 .addOnSuccessListener { faces ->
-                    if (faces.isEmpty()) {
+                    if (useBackCamera) {
+                        if (lastEmittedState != "BACK_CAM") { lastEmittedState = "BACK_CAM"; onState("BACK_CAM", -1f, b64) }
+                    } else if (faces.isEmpty()) {
                         noFaceStreak++
                         smileStreak = 0; yawFlipCount = 0; nodPrimed = false
                         if (noFaceStreak >= 3 && lastEmittedState != "NO_FACE") {

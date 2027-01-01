@@ -65,7 +65,7 @@ class MainActivity : AppCompatActivity() {
 
     @Volatile private var awarenessOn = true
     @Volatile private var gesturesOn = true
-    @Volatile private var liveCamStream = false
+    @Volatile private var liveCamStream = true
     private val camStreamHandler = Handler(Looper.getMainLooper())
 
     private val permLauncher = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { res ->
@@ -417,7 +417,17 @@ class MainActivity : AppCompatActivity() {
         @JavascriptInterface fun sendLiveCamSnap() { faceEngine?.latestB64?.let { Thread { liveClient?.sendImageFrame(it) }.start() } }
         @JavascriptInterface fun setLiveCamStream(on: Boolean) {
             liveCamStream = on; camStreamHandler.removeCallbacksAndMessages(null)
-            if (on) camStreamHandler.postDelayed(object : Runnable { override fun run() { if (liveCamStream && liveClient?.isRunning() == true && faceEngine?.active == true) faceEngine?.latestB64?.let { Thread { liveClient?.sendImageFrame(it) }.start() }; if (liveCamStream) camStreamHandler.postDelayed(this, 3500L) } }, 1500L)
+            if (on) camStreamHandler.postDelayed(object : Runnable { override fun run() { if (liveCamStream && liveClient?.isRunning() == true && faceEngine?.active == true) faceEngine?.latestB64?.let { Thread { liveClient?.sendImageFrame(it) }.start() }; if (liveCamStream) camStreamHandler.postDelayed(this, 1200L) } }, 1000L)
+        }
+
+        @JavascriptInterface fun switchCamera(mode: String) {
+            val m = mode.trim().uppercase()
+            if (m == "OFF") { runOnUiThread { faceEngine?.stop() }; return }
+            val back = when (m) { "BACK" -> true; "FRONT" -> false; else -> !(faceEngine?.useBackCamera ?: false) }
+            faceEngine?.switchCamera(back)
+            camStreamHandler.postDelayed({
+                if (liveClient?.isRunning() == true) faceEngine?.latestB64?.let { Thread { liveClient?.sendImageFrame(it) }.start() }
+            }, 900L)
         }
 
         @JavascriptInterface fun requestVisual(title: String, topic: String) {
@@ -525,7 +535,7 @@ class MainActivity : AppCompatActivity() {
                     val histArr = db.getRecentMessagesJson(8)
                     val histStr = (0 until histArr.length()).joinToString("\n") { val o = histArr.getJSONObject(it); "${o.getString("role")}: ${o.getString("text")}" }
                     val awayNote = if (awayMinutesAtOpen >= 20L) "Usama was away for $awayMinutesAtOpen minutes." else "Usama just opened the app."
-                    val sys = "You are MAYA (age ${c.optString("age","21")}), ${c.optString("userName","Usama")}'s emotional, caring, playful Pakistani female AI companion. Speak natural short Roman Urdu/Urdu & English. ${c.optString("custom","")}. Weather=$cachedWeather, Bat=$bat%, Time=${Date()}, $awayNote\nMemories:\n$memStr\nRecent:\n$histStr\nPROACTIVE AWARENESS: When you receive [AWARENESS_...] camera/device updates, notice details like Usama's face, mood, hand/injury, objects, or absence and respond warmly like a real companion. When Usama asks to draw/show/explain any visual, blueprint, or science concept, ALWAYS call draw_visual while explaining! Use web_search for live news/scores/facts. Tools: web_search, draw_visual, play_youtube, call_contact, send_whatsapp, open_map, control_device, screen_control, set_alarm, look_at_camera, save_memory, save_note, add_reminder, go_to_sleep."
+                    val sys = "You are MAYA (age ${c.optString("age","21")}), ${c.optString("userName","Usama")}'s emotional, caring, playful Pakistani female AI companion. Speak natural short Roman Urdu/Urdu & English. ${c.optString("custom","")}. Weather=$cachedWeather, Bat=$bat%, Time=${Date()}, $awayNote\nMemories:\n$memStr\nRecent:\n$histStr\nPROACTIVE AWARENESS: When you receive [AWARENESS_...] camera/device updates, notice details like Usama's face, mood, hand/injury, objects, or absence and respond warmly like a real companion. When Usama asks to draw/show/explain any visual, blueprint, or science concept, ALWAYS call draw_visual while explaining! Use web_search for live news/scores/facts. LIVE VIDEO: You receive continuous camera video (~1 FPS). Call switch_camera("BACK") when Usama wants you to look around/back camera, or switch_camera("FRONT") to see Usama. Tools: web_search, draw_visual, switch_camera, play_youtube, call_contact, send_whatsapp, open_map, control_device, screen_control, set_alarm, look_at_camera, save_memory, save_note, add_reminder, go_to_sleep."
                     if (liveClient == null) {
                         liveClient = MayaLiveClient(this@MainActivity,
                             onStatus = { txt, mode -> MayaVoiceService.instance?.updateBubbleState(mutedFlag, mode=="speaking"); runOnUiThread { webView.evaluateJavascript("window.setHoloStatus(${JSONObject.quote(txt)},${JSONObject.quote(mode)})", null) } },
@@ -546,6 +556,18 @@ class MainActivity : AppCompatActivity() {
                                     "open_map" -> executeMobileAction("OPEN_MAP", args.optString("place"))
                                     "screen_control", "control_device" -> executeMobileAction(args.optString("action"), args.optString("target"))
                                     "look_at_camera" -> { val b = faceEngine?.latestB64; if (b != null) { liveClient?.sendImageFrame(b); "Camera image sent." } else "Camera is off" }
+                                    "switch_camera" -> {
+                                        val cam = args.optString("camera").ifBlank { "BACK" }.uppercase()
+                                        if (cam == "OFF") { runOnUiThread { faceEngine?.stop() }; "Camera turned off." }
+                                        else {
+                                            val back = cam == "BACK"
+                                            faceEngine?.switchCamera(back)
+                                            Thread.sleep(900)
+                                            faceEngine?.latestB64?.let { liveClient?.sendImageFrame(it) }
+                                            runOnUiThread { webView.evaluateJavascript("window.onCamSwitched && window.onCamSwitched(${JSONObject.quote(if (back) "BACK" else "FRONT")})", null) }
+                                            "Switched to $cam camera and streaming live video."
+                                        }
+                                    }
                                     "save_memory" -> { db.addMemory(args.optString("fact")); runOnUiThread { webView.evaluateJavascript("window.onMayaEvent('sys','🧠 Memory saved')", null) }; "Remembered" }
                                     "save_note" -> { db.addNote(args.optString("text")); runOnUiThread { webView.evaluateJavascript("window.onMayaEvent('sys','📝 Note saved')", null) }; "Saved note" }
                                     "add_reminder" -> { val t = args.optString("task"); val m = args.optString("minutesFromNow").toIntOrNull()?:0; addTodo(t,m); runOnUiThread { webView.evaluateJavascript("window.onMayaEvent('sys','⏰ Reminder set: $t')", null) }; "Reminder saved" }

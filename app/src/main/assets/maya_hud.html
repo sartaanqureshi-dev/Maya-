@@ -37,7 +37,7 @@
   .n-skl { border-color:rgba(0,230,118,0.65); box-shadow:0 0 10px rgba(0,230,118,0.16); }
   .n-chr { border-color:rgba(255,92,124,0.7); box-shadow:0 0 10px rgba(255,92,124,0.16); }
   .n-set { border-color:rgba(160,190,220,0.55); }
-  .circuit-svg { position:absolute; left:36%; top:0; width:16%; height:100%; pointer-events:none; z-index:1; }
+  .circuit-svg { position:absolute; left:38%; top:0; width:13%; height:100%; pointer-events:none; z-index:1; }
   .holo-card { position:relative; border-radius:14px; border:1.5px solid rgba(0,229,255,0.45); background:radial-gradient(circle at 50% 42%, rgba(0,185,255,0.22), rgba(4,12,28,0.94) 74%); overflow:hidden; display:flex; flex-direction:column; align-items:center; justify-content:flex-end; padding:6px; box-shadow:0 0 20px rgba(0,190,255,0.18), inset 0 0 18px rgba(0,229,255,0.08); cursor:pointer; }
   .holo-photo { display:none; position:absolute; inset:0; width:100%; height:100%; object-fit:cover; object-position:top center; mix-blend-mode:screen; opacity:0.92; animation:breathe 3s ease-in-out infinite; }
   .holo-cv { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; }
@@ -136,7 +136,7 @@
 
       <div class="holo-card" id="centerHolo">
         <div class="top-aware-tag" id="awareBadge">👁 Observing</div>
-        <div class="top-face-tag" id="faceBadge">Usama</div>
+        <button class="top-face-tag" id="btnCamSwitch" style="cursor:pointer;">🔄 Front</button><div class="top-face-tag" id="faceBadge" style="top:28px;">Usama</div>
         <img id="dashImg" class="holo-photo">
         <canvas id="dashHolo" class="holo-cv" width="280" height="240"></canvas>
         <div class="voice-bar" id="voiceBar">
@@ -145,7 +145,7 @@
             <div class="eq" id="eqBars"><span></span><span></span><span></span><span></span></div>
             <span id="dashLiveTxt">maya is listening</span>
           </div>
-          <button class="vb-btn" id="btnPowerLive">⏻</button>
+          <button class="vb-btn" id="btnPowerLive">⏹</button>
         </div>
       </div>
     </div>
@@ -268,7 +268,7 @@
   let liveOn = localStorage.getItem('maya_live_on') !== 'false';
   let awarenessOn = localStorage.getItem('maya_awareness') !== 'false';
   let wakeWordOn = localStorage.getItem('maya_wake_on') === 'true';
-  let liveCamOn = localStorage.getItem('maya_live_cam') === 'true';
+  let liveCamOn = localStorage.getItem('maya_live_cam') !== 'false';
   let camOn = true, isMuted = false, pendingCallNum = '', torchSt = false, holoMode = '', currentSvg = '', currentVisTitle = '';
   let charCfg = {};
   try { charCfg = JSON.parse(localStorage.getItem('maya_char') || '{}'); } catch(e) {}
@@ -323,7 +323,7 @@
   };
 
   window.onFaceUpdate = function(state, smile) {
-    const map = { 'OWNER_USAMA':'Usama ✓', 'UNKNOWN_FACE':'Unknown!', 'FACE_UNENROLLED':'Face Ready', 'NO_FACE':'Scanning...', 'CAMERA_OFF':'Cam Off', 'NO_PERMISSION':'No Cam' };
+    const map = { 'OWNER_USAMA':'Usama ✓', 'UNKNOWN_FACE':'Unknown!', 'FACE_UNENROLLED':'Face Ready', 'NO_FACE':'Scanning...', 'BACK_CAM':'📷 Back Live', 'CAMERA_OFF':'Cam Off', 'NO_PERMISSION':'No Cam' };
     let txt = map[state] || 'Usama';
     if (state === 'OWNER_USAMA' && smile > 0.75) txt += ' 😊';
     if ($('faceBadge')) $('faceBadge').innerText = txt;
@@ -490,6 +490,8 @@
 
   on('btnMuteDash', e => { e.stopPropagation(); isMuted=!isMuted; if(hasNative) MayaNative.setLiveMute(isMuted); window.setHoloStatus('', isMuted?'muted':'listening'); });
   on('btnPowerLive', e => { e.stopPropagation(); liveOn=!liveOn; localStorage.setItem('maya_live_on', liveOn); if(hasNative){ if(liveOn) window.tryAutoLive(); else MayaNative.endLiveCall(); } });
+  window.onCamSwitched = m => { if ($('btnCamSwitch')) $('btnCamSwitch').innerText = m === 'BACK' ? '📷 Back' : '🔄 Front'; };
+  on('btnCamSwitch', e => { e.stopPropagation(); const b=$('btnCamSwitch'); const toBack = b && b.innerText.includes('Front'); window.onCamSwitched(toBack?'BACK':'FRONT'); if(hasNative && MayaNative.switchCamera) MayaNative.switchCamera(toBack?'BACK':'FRONT'); });
   on('btnCamSnap', () => { if(hasNative) MayaNative.sendLiveCamSnap(); addLog('sys','👁 Live camera frame sent to Maya!'); });
   on('btnSend', () => { const i=$('cmdInput'), t=i.value.trim(); if(!t) return; i.value=''; addLog('user',t); if(hasNative) MayaNative.sendTypedText(t); });
   if($('cmdInput')) $('cmdInput').addEventListener('keypress', e => { if(e.key==='Enter') $('btnSend').click(); });
