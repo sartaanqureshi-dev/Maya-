@@ -139,4 +139,29 @@ class MayaDbHelper(context: Context) : SQLiteOpenHelper(context, "maya_ai.db", n
     }
 
     fun clearFaceProfile() { writableDatabase.delete("face_profile", null, null) }
+
+    fun exportBackupJson(): String {
+        return JSONObject().apply {
+            put("memories", getMemoriesJson())
+            put("todos", getTodosJson())
+            put("notes", getNotesJson())
+        }.toString(2)
+    }
+
+    fun importBackupJson(raw: String): Int {
+        var cnt = 0
+        try {
+            val obj = JSONObject(raw)
+            obj.optJSONArray("memories")?.let { arr ->
+                for (i in 0 until arr.length()) if (addMemory(arr.getJSONObject(i).optString("fact"), arr.getJSONObject(i).optString("category", "backup"))) cnt++
+            }
+            obj.optJSONArray("notes")?.let { arr ->
+                for (i in 0 until arr.length()) { val t = arr.getJSONObject(i).optString("text"); if (t.isNotBlank()) { addNote(t); cnt++ } }
+            }
+            obj.optJSONArray("todos")?.let { arr ->
+                for (i in 0 until arr.length()) { val t = arr.getJSONObject(i).optString("task"); if (t.isNotBlank()) { addTodo(t, arr.getJSONObject(i).optLong("due_at", 0L)); cnt++ } }
+            }
+        } catch (_: Throwable) {}
+        return cnt
+    }
 }

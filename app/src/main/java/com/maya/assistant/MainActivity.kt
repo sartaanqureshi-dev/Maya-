@@ -66,6 +66,9 @@ class MainActivity : AppCompatActivity() {
     private var lastAwarenessPulseMs = 0L
     private var lastNotifPulseMs = 0L
     private var awayMinutesAtOpen = 0L
+    private var pendingRoutine = ""
+    @Volatile private var watchScreenOn = false
+    private val watchHandler = Handler(Looper.getMainLooper())
 
     @Volatile private var awarenessOn = true
     @Volatile private var gesturesOn = true
@@ -114,6 +117,25 @@ class MainActivity : AppCompatActivity() {
         }.start()
     }
 
+    private val backupExportLauncher = registerForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        if (uri != null) Thread {
+            try {
+                contentResolver.openOutputStream(uri)?.use { it.write(db.exportBackupJson().toByteArray()) }
+                runOnUiThread { webView.evaluateJavascript("window.onMayaEvent('sys','💾 Backup file save ho gayi!')", null) }
+            } catch (_: Throwable) {}
+        }.start()
+    }
+
+    private val backupRestoreLauncher = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) Thread {
+            try {
+                val raw = contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() } ?: ""
+                val cnt = db.importBackupJson(raw)
+                runOnUiThread { webView.evaluateJavascript("window.onMayaEvent('sys',${JSONObject.quote("📥 $cnt items restore ho gaye!")})", null) }
+            } catch (_: Throwable) {}
+        }.start()
+    }
+
     private val memoryFilesLauncher = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         if (uris.isNotEmpty()) Thread { importLifeMemoryFiles(uris) }.start()
     }
@@ -123,6 +145,7 @@ class MainActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         sec = MayaSecureStorage(this); db = MayaDbHelper(this)
         val prevTs = db.getMeta("last_active_ts", "0").toLongOrNull() ?: 0L
+        pendingRoutine = intent?.getStringExtra("routine_kind") ?: ""
         awayMinutesAtOpen = if (prevTs > 0L) ((System.currentTimeMillis() - prevTs) / 60000L).coerceAtLeast(0L) else 0L
         db.setMeta("last_active_ts", System.currentTimeMillis().toString())
 
@@ -315,6 +338,14 @@ class MainActivity : AppCompatActivity() {
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) faceEngine?.start(this)
     }
 
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        val rk = intent.getStringExtra("routine_kind") ?: ""
+        if (rk == "MORNING" && liveClient?.isRunning() == true) Thread { liveClient?.sendText("Subah ho gayi! Usama ne morning notification tap ki hai. Pyar se Good Morning aur aaj ka weather ($cachedWeather) batao.") }.start()
+        else if (rk == "NIGHT" && liveClient?.isRunning() == true) Thread { liveClient?.sendText("Raat bohat ho gayi hai. Usama ko pyar se bolo ke ab phone rakh kar so jaye.") }.start()
+        else if (rk.isNotBlank()) pendingRoutine = rk
+    }
+
     override fun onPause() {
         db.setMeta("last_active_ts", System.currentTimeMillis().toString())
         faceEngine?.stop()
@@ -322,7 +353,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
-        wakeWordFlag = false; liveCamStream = false; camStreamHandler.removeCallbacksAndMessages(null)
+        wakeWordFlag = false; liveCamStream = false; camStreamHandler.removeCallbacksAndMessages(null); watchHandler.removeCallbacksAndMessages(null)
         try { netCb?.let { (getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager).unregisterNetworkCallback(it) } } catch (_: Throwable) {}
         try { wakeRec?.destroy() } catch (_: Throwable) {}
         try { offlineTts?.stop(); offlineTts?.shutdown() } catch (_: Throwable) {}
@@ -424,6 +455,13 @@ class MainActivity : AppCompatActivity() {
         @JavascriptInterface fun refreshTelemetry() = pushTelemetry()
         @JavascriptInterface fun hasGeminiKey(): Boolean = sec.hasSecret("gemini_key")
         @JavascriptInterface fun saveGeminiKey(k: String) { sec.saveSecret("gemini_key", k.trim()) }
+        @JavascriptInterface fun saveBackupKey(k: String) { sec.saveSecret("gemini_key_2", k.trim()) }
+        @JavascriptInterface fun exportBackup() { runOnUiThread { try { backupExportLauncher.launch("MAYA_Backup.json") } catch (_: Throwable) {} } }
+        @JavascriptInterface fun restoreBackup() { runOnUiThread { try { backupRestoreLauncher.launch(arrayOf("application/json", "text/*")) } catch (_: Throwable) {} } }
+        @JavascriptInterface fun setWatchScreenMode(on: Boolean) {
+            watchScreenOn = on; watchHandler.removeCallbacksAndMessages(null)
+            if (on) watchHandler.postDelayed(object : Runnable { override fun run() { if (watchScreenOn && liveClient?.isRunning() == true) Thread { captureScreenSync()?.let { liveClient?.sendImageFrame(it) } }.start(); if (watchScreenOn) watchHandler.postDelayed(this, 6000L) } }, 2000L)
+        }
         @JavascriptInterface fun pickAvatar() { runOnUiThread { try { imgLauncher.launch("image/*") } catch (_: Throwable) {} } }
         @JavascriptInterface fun pickDocToRead() { runOnUiThread { try { docLauncher.launch("image/*") } catch (_: Throwable) {} } }
         @JavascriptInterface fun pickMemoryFiles() { runOnUiThread { try { memoryFilesLauncher.launch(arrayOf("text/*", "application/pdf", "application/json", "image/*")) } catch (_: Throwable) {} } }
@@ -590,8 +628,9 @@ class MainActivity : AppCompatActivity() {
             val history = mutableListOf<String>()
             for (step in 1..7) {
                 val tree = acc.dumpUiTree()
-                val prompt = "You are an Android UI Autopilot. Goal: $goal\nStep $step/7. Done so far: ${history.joinToString(" -> ")}\nCurrent UI elements:\n$tree\nReply with ONLY 1 JSON object: {\"act\":\"OPEN_APP|CLICK|TAP|TYPE|SCROLL_DOWN|SCROLL_UP|BACK|HOME|WAIT|DONE\",\"arg\":\"app name or text to click/type\",\"x\":0,\"y\":0,\"say\":\"short status\"}"
-                val raw = callRestSearchOrChat(gKey, prompt, false)
+                val scrB64 = captureScreenSync()
+                val prompt = "You are an Android UI Autopilot. Look at both the screenshot and UI list. Goal: $goal\nStep $step/7. Done: ${history.joinToString(" -> ")}\nUI elements:\n$tree\nReply ONLY 1 JSON: {\"act\":\"OPEN_APP|CLICK|TAP|TYPE|SCROLL_DOWN|SCROLL_UP|BACK|HOME|WAIT|DONE\",\"arg\":\"app name or text\",\"x\":0,\"y\":0,\"say\":\"status\"}"
+                val raw = callRestSearchOrChat(gKey, prompt, false, scrB64)
                 val sIdx = raw.indexOf("{"); val eIdx = raw.lastIndexOf("}")
                 if (sIdx < 0 || eIdx <= sIdx) return "Screen samajh nahi aayi."
                 val obj = try { JSONObject(raw.substring(sIdx, eIdx + 1)) } catch (_: Throwable) { return "Action parse error." }
@@ -706,7 +745,10 @@ class MainActivity : AppCompatActivity() {
                     lastOwnerGreetMs = System.currentTimeMillis()
                     liveClient?.ownerVoiceOnly = voiceLockFlag; liveClient?.autoSleepIdle = wakeWordFlag
                     liveClient?.onAutoSleep = { if (wakeWordFlag) runOnUiThread { startStandbyWake() } }
+                    val rk = pendingRoutine; pendingRoutine = ""
                     val greet = if (initialCmd.isNotBlank()) initialCmd
+                    else if (rk == "MORNING") "Subah ho gayi! Usama ko pyar se Good Morning aur weather ($cachedWeather) batao."
+                    else if (rk == "NIGHT") "Raat kafi ho gayi hai. Usama ko pyar se bolo ke ab so jaye."
                     else if (awayMinutesAtOpen >= 30L) "Usama $awayMinutesAtOpen minute baad wapas aaya hai. Pyar aur thodi meethi shikayat ke sath Roman Urdu me bolo ke aap usay miss kar rahi thin."
                     else "Usama abhi aaya hai. Apne dil se usay pyar se greet karo aur uska haal ya mood pucho, bilkul natural insaan ki tarah chhote jumle me."
                     liveClient?.start(gKey, sys, greet)
@@ -753,9 +795,9 @@ class MainActivity : AppCompatActivity() {
                 if (!webCtx.startsWith("Live web search")) parts.put(JSONObject().put("text", "\n[LIVE WEB DATA]:\n$webCtx"))
             }
             var err = "Search error"
-            for (m in listOf("gemini-3.5-flash-lite", "gemini-3.8-flash", "gemini-3.1-flash-lite")) {
+            for (activeKey in listOf(gKey, sec.getSecret("gemini_key_2")).filter { it.isNotBlank() }.distinct()) for (m in listOf("gemini-3.5-flash-lite", "gemini-3.8-flash", "gemini-3.1-flash-lite")) {
                 try {
-                    val conn = (URL("https://generativelanguage.googleapis.com/v1beta/models/$m:generateContent").openConnection() as HttpURLConnection).apply { requestMethod = "POST"; setRequestProperty("Content-Type", "application/json"); setRequestProperty("x-goog-api-key", gKey); doOutput = true; connectTimeout = 10000; readTimeout = 20000 }
+                    val conn = (URL("https://generativelanguage.googleapis.com/v1beta/models/$m:generateContent").openConnection() as HttpURLConnection).apply { requestMethod = "POST"; setRequestProperty("Content-Type", "application/json"); setRequestProperty("x-goog-api-key", activeKey); doOutput = true; connectTimeout = 10000; readTimeout = 20000 }
                     OutputStreamWriter(conn.outputStream).use { it.write(payload.toString()) }
                     val code = conn.responseCode
                     val stream = if (code in 200..299) conn.inputStream else conn.errorStream
@@ -766,7 +808,7 @@ class MainActivity : AppCompatActivity() {
                         val sb = StringBuilder(); for (i in 0 until pArr.length()) pArr.getJSONObject(i).optString("text").takeIf { it.isNotBlank() }?.let { sb.append(it).append(" ") }
                         if (sb.isNotBlank()) return sb.toString().trim()
                     }
-                    err = root.optJSONObject("error")?.optString("message") ?: "HTTP $code"; if (code == 401) break
+                    err = root.optJSONObject("error")?.optString("message") ?: "HTTP $code"; if (code == 401 || code == 429 || code == 403) break
                 } catch (e: Throwable) { err = e.message ?: "Timeout" }
             }
             return "Search/Chat error: $err"
