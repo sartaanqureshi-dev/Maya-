@@ -109,6 +109,7 @@
     </div>
     <div class="top-pills">
       <button class="pill-btn on" id="btnAwareness">⚡ Awareness</button>
+      <button class="pill-btn" id="btnMoodAudio">🎵</button>
       <button class="pill-btn" id="btnFloatTop">◱ Float</button>
       <div class="mode-sw">
         <button class="mode-tab act" id="tabNew">• new</button>
@@ -321,6 +322,13 @@
   window.onThreeThings = function(arr) {
     try { const list = typeof arr === 'string' ? JSON.parse(arr) : arr; if($('worldThree')) $('worldThree').innerHTML = list.map(x=>`<div>${esc(x)}</div>`).join(''); } catch(e) {}
   };
+  window.onGestureSilently = function(g, label) { if ($('gestFeed')) $('gestFeed').innerText = label; };
+  window.onThreeThingsReady = function(j) {
+    try {
+      const a = JSON.parse(j); const el = $('worldThree');
+      if (el && Array.isArray(a) && a.length) { el.innerHTML = a.map(x => '• ' + esc(x)).join('<br>'); el.style.display = 'block'; }
+    } catch(e) {}
+  };
   window.onGestureDetected = function(g, label) {
     if ($('gestFeed')) $('gestFeed').innerText = label;
     if (g !== 'SMILE' && g !== 'HEAD_NOD') addLog('sys', label);
@@ -428,6 +436,47 @@
   window.rmTodo = id => { if(hasNative){MayaNative.deleteTodo(id);refreshDbViews();} };
   window.rmNote = id => { if(hasNative){MayaNative.deleteNote(id);refreshDbViews();} };
 
+  function animateSvgDraw(box) {
+    try {
+      const els = box.querySelectorAll('path,circle,rect,line,polyline,polygon,ellipse');
+      els.forEach((el, idx) => {
+        try {
+          const len = el.getTotalLength ? el.getTotalLength() : 0;
+          if (len > 0 && len < 4000) {
+            el.style.strokeDasharray = len;
+            el.style.strokeDashoffset = len;
+            el.style.transition = 'stroke-dashoffset 1.3s ease-out ' + Math.min(idx * 0.06, 1.5) + 's';
+            requestAnimationFrame(() => { el.style.strokeDashoffset = '0'; });
+          }
+        } catch(e) {}
+      });
+    } catch(e) {}
+  }
+
+  let moodCtx = null, moodNodes = [], moodOn = localStorage.getItem('maya_mood_music') === 'true';
+  function toggleMoodAudio(forceState) {
+    moodOn = typeof forceState === 'boolean' ? forceState : !moodOn;
+    localStorage.setItem('maya_mood_music', moodOn);
+    if ($('btnMoodAudio')) $('btnMoodAudio').classList.toggle('on', moodOn);
+    try {
+      if (moodOn) {
+        if (!moodCtx) moodCtx = new (window.AudioContext || window.webkitAudioContext)();
+        if (moodCtx.state === 'suspended') moodCtx.resume();
+        if (!moodNodes.length) {
+          const master = moodCtx.createGain(); master.gain.value = 0.032;
+          const filt = moodCtx.createBiquadFilter(); filt.type = 'lowpass'; filt.frequency.value = 380;
+          filt.connect(master); master.connect(moodCtx.destination);
+          [130.81, 164.81, 196.00, 246.94, 293.66].forEach((f, i) => {
+            const osc = moodCtx.createOscillator(); osc.type = i % 2 === 0 ? 'sine' : 'triangle';
+            osc.frequency.value = f; osc.connect(filt); osc.start(); moodNodes.push(osc);
+          });
+        }
+      } else {
+        moodNodes.forEach(o => { try { o.stop(); } catch(e) {} }); moodNodes = [];
+      }
+    } catch(e) {}
+  }
+
   window.tryAutoLive = function() {
     if (!hasNative) return;
     if (!MayaNative.hasGeminiKey()) {
@@ -478,6 +527,7 @@
   });
   $('btnAwareness').classList.toggle('on', awarenessOn);
 
+  if ($('btnMoodAudio')) { $('btnMoodAudio').classList.toggle('on', moodOn); on('btnMoodAudio', () => toggleMoodAudio()); }
   on('btnFloatTop', () => { if (hasNative) MayaNative.minimizeWithBubble(); });
   on('chkWaveMute', () => { if (hasNative && MayaNative.setWaveMuteMode) MayaNative.setWaveMuteMode($('chkWaveMute').checked); });
   on('chkGestMaster', () => { if (hasNative && MayaNative.setGestureMode) MayaNative.setGestureMode($('chkGestMaster').checked); });

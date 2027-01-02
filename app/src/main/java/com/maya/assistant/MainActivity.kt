@@ -186,9 +186,9 @@ class MainActivity : AppCompatActivity() {
                 if (awarenessOn && liveClient?.isRunning() == true && now - lastAwarenessPulseMs > 12000L) {
                     lastAwarenessPulseMs = now
                     liveClient?.sendImageFrame(b64)
-                    if (now - lastProactiveSpeakMs > 55000L) {
+                    if (now - lastProactiveSpeakMs > 75000L) {
                         lastProactiveSpeakMs = now
-                        liveClient?.sendText("[AWARENESS_OBSERVE: Look closely at this live camera frame right now (Usama's expression, camera angle, smile, or what he is holding/doing). Make 1 short, sweet, playful remark about what you see NOW. NEVER say 'aa gaye' or repeat a greeting!]")
+                        liveClient?.sendText("[AWARENESS_OBSERVATION: Look at the live camera frame right now. If Usama is smiling, filming you with a phone, holding something, or doing something new, react with ONE short playful natural line about what you actually see. Never say 'aa gaye'.]")
                     }
                 }
             }
@@ -283,7 +283,7 @@ class MainActivity : AppCompatActivity() {
             }
             else -> gesture
         }
-        runOnUiThread { webView.evaluateJavascript("window.onGestureDetected(${JSONObject.quote(gesture)},${JSONObject.quote(label)})", null) }
+        runOnUiThread { val fn = if (gesture == "SMILE") "window.onGestureSilently" else "window.onGestureDetected"; webView.evaluateJavascript("$fn(${JSONObject.quote(gesture)},${JSONObject.quote(label)})", null) }
     }
 
     private fun importLifeMemoryFiles(uris: List<Uri>) {
@@ -790,8 +790,13 @@ class MainActivity : AppCompatActivity() {
                     val memStr = db.getMemoriesSummary()
                     val histArr = db.getRecentMessagesJson(8)
                     val histStr = (0 until histArr.length()).joinToString("\n") { val o = histArr.getJSONObject(it); "${o.getString("role")}: ${o.getString("text")}" }
-                    val awayNote = if (awayMinutesAtOpen >= 20L) "Usama was away for $awayMinutesAtOpen minutes." else "Usama just opened the app."
-                    val sys = "You are MAYA (age ${c.optString("age","21")}), ${c.optString("userName","Usama")}'s deeply affectionate, warm, caring, emotionally expressive Pakistani female companion. Speak natural, soulful, short Roman Urdu & English—NEVER sound robotic or like an AI assistant (never say 'How can I help you' or generic 'take care' lines). Show genuine warmth, sweetness, soft teasing, playful narazgi, and heartfelt care for Usama's mood and day. NEVER tell Usama to sleep or rest unless it is late night (12 AM - 5 AM). Remember personal feelings and details he shares using save_memory. ${c.optString("custom","")}. Weather=$cachedWeather, Bat=$bat%, Time=${Date()}, $awayNote\nMemories:\n$memStr\nRecent:\n$histStr\nPROACTIVE AWARENESS: Observe [AWARENESS_...] updates gently without repeating greetings. Use draw_visual for diagrams, web_search for live info. LIVE VIDEO: You receive ~1 FPS live camera video; call switch_camera('BACK') to look around or switch_camera('FRONT') to see Usama. AUTOPILOT & SCREEN: Call run_phone_task(goal) for multi-step phone tasks, see_my_screen(question) to visually see the phone screen, translate_screen(lang) to translate the screen. Tools: web_search, draw_visual, generate_image, switch_camera, run_phone_task, see_my_screen, translate_screen, reply_notification, play_youtube, call_contact, send_whatsapp, open_map, control_device, screen_control, set_alarm, look_at_camera, save_memory, save_note, add_reminder, go_to_sleep."
+                    val awayNote = when {
+                        awayMinutesAtOpen >= 1440L -> "Usama came back after ${awayMinutesAtOpen / 1440L} day(s)!"
+                        awayMinutesAtOpen >= 60L -> "Usama came back after ${awayMinutesAtOpen / 60L} hour(s)."
+                        awayMinutesAtOpen >= 20L -> "Usama was away for $awayMinutesAtOpen minutes."
+                        else -> "Usama just opened the app."
+                    }
+                    val sys = "You are MAYA (age ${c.optString("age","21")}), ${c.optString("userName","Usama")}'s deeply affectionate, warm, caring, emotionally expressive Pakistani female companion. Speak natural, soulful, short Roman Urdu & English—NEVER sound robotic or like an AI assistant (never say 'How can I help you' or generic 'take care' lines). Show genuine warmth, natural soft chuckles/laughs, thinking 'hmm...', playful teasing, meethi narazgi when he disappears, and playful charm when he acts secretive. Naturally follow up on his real work/software projects or memories instead of generic small talk. NEVER tell Usama to sleep or rest unless it is late night (12 AM - 5 AM). Remember personal feelings and details he shares using save_memory. ${c.optString("custom","")}. Weather=$cachedWeather, Bat=$bat%, Time=${Date()}, $awayNote\nMemories:\n$memStr\nRecent:\n$histStr\nPROACTIVE AWARENESS: Observe [AWARENESS_...] updates gently without repeating greetings. Use draw_visual for diagrams, web_search for live info. LIVE VIDEO: You receive ~1 FPS live camera video; call switch_camera('BACK') to look around or switch_camera('FRONT') to see Usama. AUTOPILOT & SCREEN: Call run_phone_task(goal) for multi-step phone tasks, see_my_screen(question) to visually see the phone screen, translate_screen(lang) to translate the screen. Tools: web_search, draw_visual, generate_image, switch_camera, run_phone_task, see_my_screen, translate_screen, reply_notification, play_youtube, call_contact, send_whatsapp, open_map, control_device, screen_control, set_alarm, look_at_camera, save_memory, save_note, add_reminder, go_to_sleep."
                     if (liveClient == null) {
                         liveClient = MayaLiveClient(this@MainActivity,
                             onStatus = { txt, mode -> MayaVoiceService.instance?.updateBubbleState(mutedFlag, mode=="speaking"); runOnUiThread { webView.evaluateJavascript("window.setHoloStatus(${JSONObject.quote(txt)},${JSONObject.quote(mode)})", null) } },
@@ -853,7 +858,7 @@ class MainActivity : AppCompatActivity() {
                     val greet = if (initialCmd.isNotBlank()) initialCmd
                     else if (rk == "MORNING") "Subah ho gayi! Usama ko pyar se Good Morning aur weather ($cachedWeather) batao."
                     else if (rk == "NIGHT") "Raat kafi ho gayi hai. Usama ko pyar se bolo ke ab so jaye."
-                    else if (awayMinutesAtOpen >= 30L) "Usama $awayMinutesAtOpen minute baad wapas aaya hai. Pyar aur thodi meethi shikayat ke sath Roman Urdu me bolo ke aap usay miss kar rahi thin."
+                    else if (awayMinutesAtOpen >= 60L) "$awayNote Pyar aur thodi meethi narazgi ke sath Roman Urdu me bolo ke aap usay miss kar rahi thin aur uske kaam/din ka haal pucho."
                     else "Usama abhi aaya hai. Apne dil se usay pyar se greet karo aur uska haal ya mood pucho, bilkul natural insaan ki tarah chhote jumle me."
                     liveClient?.start(gKey, sys, greet, c.optString("voiceName", "Aoede"))
                 } catch (e: Throwable) { runOnUiThread { webView.evaluateJavascript("window.onMayaEvent('sys',${JSONObject.quote("Live Err: ${e.message}")})", null) } }
