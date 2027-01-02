@@ -141,7 +141,7 @@ class MainActivity : AppCompatActivity() {
                 runOnUiThread { webView.evaluateJavascript("window.onFaceUpdate(${JSONObject.quote(st)},$smile)", null) }
                 val now = System.currentTimeMillis()
                 if (st == "NO_FACE") lastNoFaceMs = now
-                if (awarenessOn && (st == "OWNER_USAMA" || st == "FACE_UNENROLLED") && lastNoFaceMs > 0L && now - lastNoFaceMs > 20000L && now - lastOwnerGreetMs > 300000L && liveClient?.isRunning() == true) {
+                if (awarenessOn && (st == "OWNER_USAMA" || st == "FACE_UNENROLLED") && lastNoFaceMs > 0L && now - lastNoFaceMs > 120000L && now - lastOwnerGreetMs > 600000L && liveClient?.isRunning() == true) {
                     lastOwnerGreetMs = now; lastNoFaceMs = 0L
                     if (b64 != null) liveClient?.sendImageFrame(b64)
                     liveClient?.sendText("[AWARENESS_CAMERA: Usama thodi der baad camera ke samne wapas aaya hai. Chhoti natural baat karo, greeting repeat mat karo.]")
@@ -551,7 +551,7 @@ class MainActivity : AppCompatActivity() {
                             onTranscript = { role, txt -> if (role=="user"||role=="maya") db.addMessage(role, txt); runOnUiThread { webView.evaluateJavascript("window.onMayaEvent(${JSONObject.quote(role)},${JSONObject.quote(txt)})", null) } },
                             onToolCall = { name, args ->
                                 val out = when (name) {
-                                    "web_search" -> callRestSearchOrChat(gKey, args.optString("query"), true)
+                                    "web_search" -> freeWebSearch(args.optString("query"))
                                     "draw_visual" -> {
                                         val title = args.optString("title").ifBlank { args.optString("topic") }
                                         val topic = args.optString("topic").ifBlank { title }
@@ -600,11 +600,44 @@ class MainActivity : AppCompatActivity() {
             }.start()
         }
 
+        private fun freeWebSearch(query: String): String {
+            val q = query.trim().ifBlank { "latest news Pakistan" }
+            val out = StringBuilder()
+            try {
+                val conn = (URL("https://html.duckduckgo.com/html/?q=${Uri.encode(q)}").openConnection() as HttpURLConnection).apply {
+                    setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/124.0 Mobile Safari/537.36")
+                    connectTimeout = 8000; readTimeout = 8000
+                }
+                val html = BufferedReader(InputStreamReader(conn.inputStream)).use { it.readText() }
+                val matches = Regex("<a[^>]*class=\"result__snippet\"[^>]*>(.*?)</a>", RegexOption.DOT_MATCHES_ALL).findAll(html).take(5)
+                var idx = 1
+                for (m in matches) {
+                    val clean = m.groupValues[1].replace(Regex("<[^>]+>"), " ").replace("&amp;", "&").replace("&quot;", "\"").replace("&#39;", "'").replace("&nbsp;", " ").replace(Regex("\\s+"), " ").trim()
+                    if (clean.isNotBlank()) out.append("${idx++}. $clean\n")
+                }
+            } catch (_: Throwable) {}
+            if (out.isBlank()) {
+                try {
+                    val conn = (URL("https://news.google.com/rss/search?q=${Uri.encode(q)}&hl=en-PK&gl=PK&ceid=PK:en").openConnection() as HttpURLConnection).apply {
+                        setRequestProperty("User-Agent", "Mozilla/5.0"); connectTimeout = 8000; readTimeout = 8000
+                    }
+                    val xml = BufferedReader(InputStreamReader(conn.inputStream)).use { it.readText() }
+                    val items = Regex("<item>.*?<title>(?:<!\\[CDATA\\[)?(.*?)(?:\\]\\]>)?<\\/title>.*?<pubDate>(.*?)<\\/pubDate>", RegexOption.DOT_MATCHES_ALL).findAll(xml).take(5)
+                    var idx = 1
+                    for (it in items) out.append("${idx++}. ${it.groupValues[1].trim()} (${it.groupValues[2].trim()})\n")
+                } catch (_: Throwable) {}
+            }
+            return out.toString().trim().ifBlank { "Live web search par abhi results nahi mile, network check karein." }
+        }
+
         fun callRestSearchOrChat(gKey: String, q: String, useSearch: Boolean, imageB64: String? = null): String {
             val parts = JSONArray().put(JSONObject().put("text", q))
             if (imageB64 != null) parts.put(JSONObject().put("inlineData", JSONObject().put("mimeType", "image/jpeg").put("data", imageB64)))
             val payload = JSONObject().put("systemInstruction", JSONObject().put("parts", JSONArray().put(JSONObject().put("text", "Give accurate, up-to-date answers in clear Roman Urdu/English.")))).put("contents", JSONArray().put(JSONObject().put("role", "user").put("parts", parts)))
-            if (useSearch) payload.put("tools", JSONArray().put(JSONObject().put("googleSearch", JSONObject())))
+            if (useSearch) {
+                val webCtx = freeWebSearch(q)
+                if (!webCtx.startsWith("Live web search")) parts.put(JSONObject().put("text", "\n[LIVE WEB DATA]:\n$webCtx"))
+            }
             var err = "Search error"
             for (m in listOf("gemini-3.5-flash-lite", "gemini-3.8-flash", "gemini-3.1-flash-lite")) {
                 try {

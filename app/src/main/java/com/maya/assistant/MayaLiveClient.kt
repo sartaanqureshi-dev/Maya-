@@ -75,7 +75,7 @@ class MayaLiveClient(
             override fun onOpen(webSocket: WebSocket, response: Response) {
                 reconnectTries = 0
                 val tools = JSONArray().put(JSONObject().put("functionDeclarations", JSONArray()
-                    .put(fnDecl("web_search", "Search Google for live news, facts, prices, cricket, weather or latest internet info", "query"))
+                    .put(fnDecl("web_search", "Search the live internet for current prices (gold, dollar), news, cricket scores, or facts. Pass a concise English search query.", "query"))
                     .put(fnDecl("draw_visual", "Draw an interactive diagram, blueprint, chart, or visual in Visual Hub while explaining it to Usama", "title", "topic"))
                     .put(fnDecl("play_youtube", "Play a song or video on YouTube", "query"))
                     .put(fnDecl("call_contact", "Call a person by contact name or phone number", "target"))
