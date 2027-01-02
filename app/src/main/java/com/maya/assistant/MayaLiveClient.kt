@@ -8,6 +8,7 @@ import android.media.*
 import android.media.audiofx.AcousticEchoCanceler
 import android.media.audiofx.AutomaticGainControl
 import android.media.audiofx.NoiseSuppressor
+import android.os.Build
 import android.os.Handler
 import android.util.Base64
 import androidx.core.content.ContextCompat
@@ -61,10 +62,7 @@ class MayaLiveClient(
         running.set(true); setupReady.set(false); lastActivityMs = System.currentTimeMillis()
         onStatus("Connecting...", "thinking")
 
-        try {
-            val am = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
-            am.mode = AudioManager.MODE_IN_COMMUNICATION; am.isSpeakerphoneOn = true
-        } catch (_: Throwable) {}
+        forceLoudspeaker()
 
         initAudioTrack()
         startPlayThread(gen)
@@ -146,7 +144,7 @@ class MayaLiveClient(
         try {
             val minOut = AudioTrack.getMinBufferSize(24000, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT)
             audioTrack = AudioTrack.Builder()
-                .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_VOICE_COMMUNICATION).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
+                .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
                 .setAudioFormat(AudioFormat.Builder().setEncoding(AudioFormat.ENCODING_PCM_16BIT).setSampleRate(24000).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build())
                 .setBufferSizeInBytes(maxOf(minOut * 4, 16384))
                 .setTransferMode(AudioTrack.MODE_STREAM).build()
@@ -187,7 +185,7 @@ class MayaLiveClient(
                     if (NoiseSuppressor.isAvailable()) NoiseSuppressor.create(rec.audioSessionId)?.enabled = true
                     if (AutomaticGainControl.isAvailable()) AutomaticGainControl.create(rec.audioSessionId)?.enabled = true
                 } catch (_: Throwable) {}
-                rec.startRecording()
+                rec.startRecording(); forceLoudspeaker()
                 onStatus(if (muted) "Mic Off" else "Listening", if (muted) "muted" else "listening")
                 val buf = ByteArray(2048)
                 val ring = ByteArrayOutputStream()
@@ -300,11 +298,26 @@ class MayaLiveClient(
         } catch (_: Throwable) {}
     }
 
+    private fun forceLoudspeaker() {
+        try {
+            val am = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+            am.mode = AudioManager.MODE_IN_COMMUNICATION
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                val devs = am.availableCommunicationDevices
+                val headset = devs.firstOrNull { it.type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO || it.type == AudioDeviceInfo.TYPE_BLE_HEADSET || it.type == AudioDeviceInfo.TYPE_WIRED_HEADSET || it.type == AudioDeviceInfo.TYPE_USB_HEADSET }
+                val spk = devs.firstOrNull { it.type == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER }
+                if (headset == null && spk != null) am.setCommunicationDevice(spk)
+            }
+            @Suppress("DEPRECATION")
+            am.isSpeakerphoneOn = true
+        } catch (_: Throwable) {}
+    }
+
     private fun stopAudioOnly() {
         playQueue.clear()
         try { audioRecord?.stop(); audioRecord?.release() } catch (_: Throwable) {}; audioRecord = null
         try { audioTrack?.pause(); audioTrack?.flush(); audioTrack?.stop(); audioTrack?.release() } catch (_: Throwable) {}; audioTrack = null
-        try { val am = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager; am.isSpeakerphoneOn = false; am.mode = AudioManager.MODE_NORMAL } catch (_: Throwable) {}
+        try { val am = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager; if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) am.clearCommunicationDevice(); @Suppress("DEPRECATION") am.isSpeakerphoneOn = false; am.mode = AudioManager.MODE_NORMAL } catch (_: Throwable) {}
     }
 
     fun stop() {
