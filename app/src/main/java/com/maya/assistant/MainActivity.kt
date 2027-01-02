@@ -763,7 +763,7 @@ class MainActivity : AppCompatActivity() {
                     if (liveClient == null) {
                         liveClient = MayaLiveClient(this@MainActivity,
                             onStatus = { txt, mode -> MayaVoiceService.instance?.updateBubbleState(mutedFlag, mode=="speaking"); runOnUiThread { webView.evaluateJavascript("window.setHoloStatus(${JSONObject.quote(txt)},${JSONObject.quote(mode)})", null) } },
-                            onTranscript = { role, txt -> if (role=="user"||role=="maya") { db.addMessage(role, txt); turnCounter++; if (turnCounter >= 8) { turnCounter = 0; Thread { autoExtractMemories() }.start() } } runOnUiThread { webView.evaluateJavascript("window.onMayaEvent(${JSONObject.quote(role)},${JSONObject.quote(txt)})", null) } },
+                            onTranscript = { role, txt -> if (role=="user"||role=="maya") { db.addMessage(role, txt); turnCounter++; if (turnCounter >= 8) { turnCounter = 0; Thread { autoExtractMemories() }.start() } }; runOnUiThread { webView.evaluateJavascript("window.onMayaEvent(${JSONObject.quote(role)},${JSONObject.quote(txt)})", null) } },
                             onToolCall = { name, args ->
                                 val out = when (name) {
                                     "web_search" -> freeWebSearch(args.optString("query"))
