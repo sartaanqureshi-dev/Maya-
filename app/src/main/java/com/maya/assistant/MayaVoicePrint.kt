@@ -31,9 +31,8 @@ class MayaVoicePrint(private val context: Context) {
         val samples = FloatArray(n)
         for (i in 0 until n) samples[i] = (((bytes[i * 2 + 1].toInt()) shl 8) or (bytes[i * 2].toInt() and 0xFF)) / 32768f
 
-        // 1. Pitch F0 (80Hz - 340Hz) via autocorrelation
         val start = (n - 512) / 2
-        var bestLag = -1; var bestCorr = 0.32f
+        var bestLag = -1; var bestCorr = 0.42f
         for (lag in 47..200) {
             var num = 0f; var d1 = 0f; var d2 = 0f
             for (i in 0 until 256) {
@@ -46,12 +45,11 @@ class MayaVoicePrint(private val context: Context) {
         }
         val pitch = if (bestLag > 0) 16000f / bestLag else -1f
 
-        // 2. 16-Band Log-Spectral Profile (120Hz - 3800Hz)
-        val vec = FloatArray(16)
+        val vec = FloatArray(24)
         val win = 256
         var mean = 0f
-        for (b in 0 until 16) {
-            val freq = 120.0 * (3800.0 / 120.0).pow(b / 15.0)
+        for (b in 0 until 24) {
+            val freq = 100.0 * (4200.0 / 100.0).pow(b / 23.0)
             val w = 2.0 * Math.PI * freq / 16000.0
             var re = 0.0; var im = 0.0
             for (i in 0 until win) {
@@ -62,11 +60,11 @@ class MayaVoicePrint(private val context: Context) {
             vec[b] = ln(1f + sqrt(re * re + im * im).toFloat())
             mean += vec[b]
         }
-        mean /= 16f
+        mean /= 24f
         var norm = 0f
-        for (b in 0 until 16) { vec[b] -= mean; norm += vec[b] * vec[b] }
+        for (b in 0 until 24) { vec[b] -= mean; norm += vec[b] * vec[b] }
         val denom = sqrt(norm).coerceAtLeast(1e-5f)
-        for (b in 0 until 16) vec[b] /= denom
+        for (b in 0 until 24) vec[b] /= denom
         return Pair(pitch, vec)
     }
 
@@ -76,12 +74,24 @@ class MayaVoicePrint(private val context: Context) {
         return try {
             val obj = JSONObject(raw)
             val refPitch = obj.optDouble("pitch", -1.0).toFloat()
-            val arr = obj.getJSONArray("vec")
-            var dot = 0f
-            for (i in 0 until minOf(16, arr.length())) dot += feat.second[i] * arr.getDouble(i).toFloat()
-            val pitchOk = (feat.first < 0f || refPitch < 0f || abs(feat.first - refPitch) <= 85f)
-            dot >= 0.78f && pitchOk
-        } catch (_: Throwable) { true }
+            if (refPitch > 0f && (feat.first < 0f || abs(feat.first - refPitch) > 42f)) return false
+
+            var bestDot = -1f
+            val multi = obj.optJSONArray("samples")
+            if (multi != null && multi.length() > 0) {
+                for (s in 0 until multi.length()) {
+                    val arr = multi.getJSONArray(s)
+                    var dot = 0f
+                    for (i in 0 until minOf(24, arr.length())) dot += feat.second[i] * arr.getDouble(i).toFloat()
+                    if (dot > bestDot) bestDot = dot
+                }
+                bestDot >= 0.86f
+            } else {
+                val arr = obj.getJSONArray("vec")
+                for (i in 0 until minOf(16, arr.length())) bestDot += feat.second[i] * arr.getDouble(i).toFloat()
+                bestDot >= 0.84f
+            }
+        } catch (_: Throwable) { false }
     }
 
     @SuppressLint("MissingPermission")
@@ -94,30 +104,27 @@ class MayaVoicePrint(private val context: Context) {
             rec.startRecording()
             val buf = ByteArray(4096)
             val pitches = mutableListOf<Float>()
-            val avgVec = FloatArray(16)
-            var count = 0
-            val endMs = System.currentTimeMillis() + 3600L
+            val samplesArr = JSONArray()
+            val endMs = System.currentTimeMillis() + 3800L
             while (System.currentTimeMillis() < endMs) {
                 val r = rec.read(buf, 0, buf.size)
-                if (r >= 2048 && rmsEnergy(buf, r) > 0.018f) {
+                if (r >= 2048 && rmsEnergy(buf, r) > 0.020f) {
                     extractFeatures(buf.copyOf(r))?.let { (p, v) ->
                         if (p > 0f) pitches.add(p)
-                        for (i in 0 until 16) avgVec[i] += v[i]
-                        count++
+                        if (samplesArr.length() < 14) {
+                            val ja = JSONArray()
+                            for (f in v) ja.put(f.toDouble())
+                            samplesArr.put(ja)
+                        }
                     }
                 }
             }
             rec.stop(); rec.release()
-            if (count < 2) return Pair(false, "Aawaz saaf nahi aayi, dobara try karein!")
-            var norm = 0f
-            for (i in 0 until 16) { avgVec[i] /= count; norm += avgVec[i] * avgVec[i] }
-            val denom = sqrt(norm).coerceAtLeast(1e-5f)
-            val jArr = JSONArray()
-            for (i in 0 until 16) jArr.put((avgVec[i] / denom).toDouble())
-            val avgPitch = if (pitches.isNotEmpty()) pitches.average().toFloat() else -1f
-            val saved = JSONObject().put("pitch", avgPitch.toDouble()).put("vec", jArr).toString()
+            if (samplesArr.length() < 3) return Pair(false, "Aawaz saaf nahi aayi, kareeb se 3 sec bolein!")
+            val medPitch = if (pitches.isNotEmpty()) pitches.sorted()[pitches.size / 2] else -1f
+            val saved = JSONObject().put("pitch", medPitch.toDouble()).put("samples", samplesArr).toString()
             prefs.edit().putString("profile", saved).apply()
-            Pair(true, "Usama ki aawaz save ho gayi! Ab Maya sirf aapki aawaz par active hogi.")
+            Pair(true, "Usama ki voice strictly lock ho gayi! Ab Maya sirf aapki aawaz sunegi.")
         } catch (e: Throwable) { Pair(false, "Voice enroll error: ${e.message}") }
     }
 }

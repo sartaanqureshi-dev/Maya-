@@ -230,7 +230,7 @@ class MayaLiveClient(
                                     val b64 = Base64.encodeToString(buf, 0, read, Base64.NO_WRAP)
                                     ws?.send(JSONObject().put("realtimeInput", JSONObject().put("audio", JSONObject().put("data", b64).put("mimeType", "audio/pcm;rate=16000"))).toString())
                                     if (rms > 0.015f) gateMs = now
-                                    else if (now - gateMs > 1600L) gateState = 0
+                                    else if (now - gateMs > 900L) gateState = 0
                                 }
                                 3 -> if (now - gateMs > 1400L) { gateState = 0; onStatus("Listening", "listening") }
                             }
