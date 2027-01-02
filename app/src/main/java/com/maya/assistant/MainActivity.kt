@@ -39,6 +39,8 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.text.SimpleDateFormat
 import java.util.*
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 class MainActivity : AppCompatActivity() {
     private lateinit var webView: WebView
@@ -164,7 +166,17 @@ class MainActivity : AppCompatActivity() {
 
         MayaNotificationService.onNewNotif = { entry ->
             val now = System.currentTimeMillis()
-            if (awarenessOn && liveClient?.isRunning() == true && now - lastNotifPulseMs > 20000L) {
+            if (awarenessOn && now - lastNotifPulseMs > 20000L) {
+                lastNotifPulseMs = now
+                if (liveClient?.isRunning() == true) {
+                    runOnUiThread { webView.evaluateJavascript("window.onAwarenessState(${JSONObject.quote("Notif: $entry")})", null) }
+                    Thread { liveClient?.sendText("[AWARENESS_DEVICE_EVENT: Nayi notification aayi: $entry. Usama ko chhote jumle me inform karo.]") }.start()
+                } else if (entry.lowercase().contains("whatsapp") || entry.lowercase().contains("call")) {
+                    MayaVoiceService.instance?.updateBubbleState(mutedFlag, false, "MSG")
+                    Handler(Looper.getMainLooper()).postDelayed({ MayaVoiceService.instance?.updateBubbleState(mutedFlag, false) }, 4500L)
+                }
+            }
+            if (false) {
                 lastNotifPulseMs = now
                 runOnUiThread { webView.evaluateJavascript("window.onAwarenessState(${JSONObject.quote("Notif: $entry")})", null) }
                 Thread { liveClient?.sendText("[AWARENESS_DEVICE_EVENT: Nayi notification aayi: $entry. Usama ko chhote jumle me inform karo.]") }.start()
@@ -175,6 +187,11 @@ class MainActivity : AppCompatActivity() {
             runOnUiThread { webView.evaluateJavascript("window.onAwarenessState(${JSONObject.quote("Active: $appName")})", null) }
         }
 
+        MayaReminderReceiver.scheduleDailyRoutines(this)
+        MayaVoiceService.onBubbleDoubleTap = {
+            MayaVoiceService.instance?.updateBubbleState(mutedFlag, true, "EYE")
+            Thread { MayaBridge().seeScreenNow() }.start()
+        }
         MayaVoiceService.onBubbleTap = {
             if (wakeWordFlag && liveClient?.isRunning() != true) runOnUiThread { triggerWakeLive("") }
             else { mutedFlag = !mutedFlag; liveClient?.muted = mutedFlag; MayaVoiceService.instance?.updateBubbleState(mutedFlag, false) }
@@ -510,6 +527,100 @@ class MainActivity : AppCompatActivity() {
         }
         @JavascriptInterface fun setWakeMode(on: Boolean, stJson: String) { lastStateJson = stJson; wakeWordFlag = on; if (on) startStandbyWake() else { try { wakeRec?.destroy() } catch (_: Throwable) {}; wakeRec = null; startLiveCall(stJson) } }
         @JavascriptInterface fun startLiveCall(stateJson: String) { lastStateJson = stateJson; startLiveInternal(sec.getSecret("gemini_key"), stateJson, "") }
+        private fun captureScreenSync(): String? {
+            val acc = MayaAccessibilityService.instance ?: return null
+            var res: String? = null
+            val latch = CountDownLatch(1)
+            acc.captureScreenBitmap { b64 -> res = b64; latch.countDown() }
+            try { latch.await(3, TimeUnit.SECONDS) } catch (_: Throwable) {}
+            return res
+        }
+
+        @JavascriptInterface fun seeScreenNow() {
+            Thread {
+                val b64 = captureScreenSync()
+                val txt = MayaAccessibilityService.instance?.readScreen() ?: ""
+                if (b64 != null && liveClient?.isRunning() == true) {
+                    liveClient?.sendImageFrame(b64)
+                    liveClient?.sendText("[SCREEN VISION: Usama wants you to look at his phone screen right now. Screen text: ${txt.take(300)}. Describe what you see and respond helpfully!]")
+                } else if (b64 != null) {
+                    val gKey = sec.getSecret("gemini_key")
+                    if (gKey.isNotBlank()) {
+                        val ans = callRestSearchOrChat(gKey, "Is mobile screen screenshot me kya dikh raha hai short Roman Urdu me batao.", false, b64)
+                        db.addMessage("maya", ans)
+                        runOnUiThread { webView.evaluateJavascript("window.onMayaEvent('maya',${JSONObject.quote(ans)})", null) }
+                        speakOffline(ans)
+                    }
+                } else {
+                    runOnUiThread { webView.evaluateJavascript("window.onMayaEvent('sys','Screen dekhne ke liye Accessibility ON karein (Android 11+)')", null) }
+                }
+            }.start()
+        }
+
+        @JavascriptInterface fun translateScreenNow() {
+            Thread {
+                val gKey = sec.getSecret("gemini_key")
+                val ans = translateCurrentScreen(gKey, "Roman Urdu")
+                if (liveClient?.isRunning() == true) liveClient?.sendText("Screen translation for Usama: $ans. Read this naturally to Usama.")
+                else {
+                    db.addMessage("maya", ans)
+                    runOnUiThread { webView.evaluateJavascript("window.onMayaEvent('maya',${JSONObject.quote(ans)})", null) }
+                }
+            }.start()
+        }
+
+        @JavascriptInterface fun runAutopilot(goal: String) {
+            Thread {
+                val gKey = sec.getSecret("gemini_key")
+                val res = if (gKey.isBlank()) "Gemini API key chahiye." else runPhoneTaskAgent(gKey, goal)
+                runOnUiThread { webView.evaluateJavascript("window.onMayaEvent('sys',${JSONObject.quote("🤖 Autopilot: $res")})", null) }
+            }.start()
+        }
+
+        private fun translateCurrentScreen(gKey: String, lang: String): String {
+            val acc = MayaAccessibilityService.instance ?: return "Accessibility permission enable karein."
+            val txt = acc.readScreen()
+            val b64 = captureScreenSync()
+            if (gKey.isBlank()) return txt
+            return callRestSearchOrChat(gKey, "Translate all readable content on this phone screen clearly into natural $lang. Screen text: $txt", false, b64)
+        }
+
+        private fun runPhoneTaskAgent(gKey: String, goal: String): String {
+            val acc = MayaAccessibilityService.instance ?: return "Accessibility permission enable karein."
+            val history = mutableListOf<String>()
+            for (step in 1..7) {
+                val tree = acc.dumpUiTree()
+                val prompt = "You are an Android UI Autopilot. Goal: $goal\nStep $step/7. Done so far: ${history.joinToString(" -> ")}\nCurrent UI elements:\n$tree\nReply with ONLY 1 JSON object: {\"act\":\"OPEN_APP|CLICK|TAP|TYPE|SCROLL_DOWN|SCROLL_UP|BACK|HOME|WAIT|DONE\",\"arg\":\"app name or text to click/type\",\"x\":0,\"y\":0,\"say\":\"short status\"}"
+                val raw = callRestSearchOrChat(gKey, prompt, false)
+                val sIdx = raw.indexOf("{"); val eIdx = raw.lastIndexOf("}")
+                if (sIdx < 0 || eIdx <= sIdx) return "Screen samajh nahi aayi."
+                val obj = try { JSONObject(raw.substring(sIdx, eIdx + 1)) } catch (_: Throwable) { return "Action parse error." }
+                val act = obj.optString("act").uppercase()
+                val arg = obj.optString("arg")
+                val x = obj.optDouble("x", 0.0).toFloat()
+                val y = obj.optDouble("y", 0.0).toFloat()
+                if (act == "DONE") return obj.optString("say").ifBlank { "Task complete!" }
+                if (act == "CLICK" && listOf("pay", "delete", "transfer", "confirm order", "uninstall").any { arg.lowercase().contains(it) }) {
+                    return "Safety pause: confirm before tapping '$arg'"
+                }
+                val stepRes = when (act) {
+                    "OPEN_APP" -> executeMobileAction("OPEN_APP", arg)
+                    "CLICK" -> if (acc.clickText(arg)) "Clicked $arg" else if (x > 0f && y > 0f && acc.tapAt(x, y)) "Tapped ($x,$y)" else "Missed $arg"
+                    "TAP" -> if (x > 0f && y > 0f && acc.tapAt(x, y)) "Tapped ($x,$y)" else "Invalid coords"
+                    "TYPE" -> if (acc.typeText(arg)) "Typed $arg" else "No input field"
+                    "SCROLL_DOWN" -> { acc.scroll(true); "Scrolled down" }
+                    "SCROLL_UP" -> { acc.scroll(false); "Scrolled up" }
+                    "BACK" -> { acc.doGlobal(AccessibilityService.GLOBAL_ACTION_BACK); "Back" }
+                    "HOME" -> { acc.doGlobal(AccessibilityService.GLOBAL_ACTION_HOME); "Home" }
+                    else -> "Waiting"
+                }
+                history.add("$act($arg):$stepRes")
+                runOnUiThread { webView.evaluateJavascript("window.onMayaEvent('sys',${JSONObject.quote("🤖 Step $step: $stepRes")})", null) }
+                try { Thread.sleep(1150L) } catch (_: Throwable) {}
+            }
+            return "Steps completed: ${history.lastOrNull() ?: "done"}"
+        }
+
         fun generateVisualDiagram(title: String, topic: String): String {
             val gKey = sec.getSecret("gemini_key"); if (gKey.isBlank()) return ""
             val prompt = """
@@ -544,7 +655,7 @@ class MainActivity : AppCompatActivity() {
                     val histArr = db.getRecentMessagesJson(8)
                     val histStr = (0 until histArr.length()).joinToString("\n") { val o = histArr.getJSONObject(it); "${o.getString("role")}: ${o.getString("text")}" }
                     val awayNote = if (awayMinutesAtOpen >= 20L) "Usama was away for $awayMinutesAtOpen minutes." else "Usama just opened the app."
-                    val sys = "You are MAYA (age ${c.optString("age","21")}), ${c.optString("userName","Usama")}'s deeply affectionate, warm, caring, emotionally expressive Pakistani female companion. Speak natural, soulful, short Roman Urdu & English—NEVER sound robotic or like an AI assistant (never say 'How can I help you' or generic 'take care' lines). Show genuine warmth, sweetness, soft teasing, playful narazgi, and heartfelt care for Usama's mood, sleep, health, and feelings. Remember personal feelings and details he shares using save_memory. ${c.optString("custom","")}. Weather=$cachedWeather, Bat=$bat%, Time=${Date()}, $awayNote\nMemories:\n$memStr\nRecent:\n$histStr\nPROACTIVE AWARENESS: Observe [AWARENESS_...] updates gently without repeating greetings. Use draw_visual for diagrams, web_search for live info. LIVE VIDEO: You receive ~1 FPS live camera video; call switch_camera('BACK') to look around or switch_camera('FRONT') to see Usama. Tools: web_search, draw_visual, switch_camera, play_youtube, call_contact, send_whatsapp, open_map, control_device, screen_control, set_alarm, look_at_camera, save_memory, save_note, add_reminder, go_to_sleep."
+                    val sys = "You are MAYA (age ${c.optString("age","21")}), ${c.optString("userName","Usama")}'s deeply affectionate, warm, caring, emotionally expressive Pakistani female companion. Speak natural, soulful, short Roman Urdu & English—NEVER sound robotic or like an AI assistant (never say 'How can I help you' or generic 'take care' lines). Show genuine warmth, sweetness, soft teasing, playful narazgi, and heartfelt care for Usama's mood, sleep, health, and feelings. Remember personal feelings and details he shares using save_memory. ${c.optString("custom","")}. Weather=$cachedWeather, Bat=$bat%, Time=${Date()}, $awayNote\nMemories:\n$memStr\nRecent:\n$histStr\nPROACTIVE AWARENESS: Observe [AWARENESS_...] updates gently without repeating greetings. Use draw_visual for diagrams, web_search for live info. LIVE VIDEO: You receive ~1 FPS live camera video; call switch_camera('BACK') to look around or switch_camera('FRONT') to see Usama. AUTOPILOT & SCREEN: Call run_phone_task(goal) for multi-step phone tasks, see_my_screen(question) to visually see the phone screen, translate_screen(lang) to translate the screen. Tools: web_search, draw_visual, switch_camera, run_phone_task, see_my_screen, translate_screen, play_youtube, call_contact, send_whatsapp, open_map, control_device, screen_control, set_alarm, look_at_camera, save_memory, save_note, add_reminder, go_to_sleep."
                     if (liveClient == null) {
                         liveClient = MayaLiveClient(this@MainActivity,
                             onStatus = { txt, mode -> MayaVoiceService.instance?.updateBubbleState(mutedFlag, mode=="speaking"); runOnUiThread { webView.evaluateJavascript("window.setHoloStatus(${JSONObject.quote(txt)},${JSONObject.quote(mode)})", null) } },
@@ -565,6 +676,9 @@ class MainActivity : AppCompatActivity() {
                                     "open_map" -> executeMobileAction("OPEN_MAP", args.optString("place"))
                                     "screen_control", "control_device" -> executeMobileAction(args.optString("action"), args.optString("target"))
                                     "look_at_camera" -> { val b = faceEngine?.latestB64; if (b != null) { liveClient?.sendImageFrame(b); "Camera image sent." } else "Camera is off" }
+                                    "run_phone_task" -> runPhoneTaskAgent(gKey, args.optString("goal"))
+                                    "see_my_screen" -> { val b = captureScreenSync(); if (b != null) { liveClient?.sendImageFrame(b); "Screenshot sent! Text: ${MayaAccessibilityService.instance?.readScreen()?.take(300) ?: ""}" } else (MayaAccessibilityService.instance?.readScreen() ?: "Enable Accessibility to see screen") }
+                                    "translate_screen" -> translateCurrentScreen(gKey, args.optString("targetLanguage").ifBlank { "Roman Urdu" })
                                     "switch_camera" -> {
                                         val cam = args.optString("camera").ifBlank { "BACK" }.uppercase()
                                         if (cam == "OFF") { runOnUiThread { faceEngine?.stop() }; "Camera turned off." }

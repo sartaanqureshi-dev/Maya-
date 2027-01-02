@@ -218,7 +218,7 @@
           <button class="t-pill" id="tabTodo">✅ TO-DO (<span id="todoBadge">0</span>)</button>
         </div>
         <div style="display:flex;gap:6px;align-items:center;">
-          <span id="btnReadDocTop" style="font-size:8.5px;color:#00e5ff;cursor:pointer;">📄 Doc</span>
+          <span id="btnSeeScrTop" style="font-size:8.5px;color:#00e676;cursor:pointer;">👁 Screen</span><span id="btnTransTop" style="font-size:8.5px;color:#c084fc;cursor:pointer;">🌐 Trans</span><span id="btnAutoTop" style="font-size:8.5px;color:#ff9eb0;cursor:pointer;">🤖 Auto</span><span id="btnReadDocTop" style="font-size:8.5px;color:#00e5ff;cursor:pointer;">📄 Doc</span>
           <span id="btnNewChat" style="font-size:8.5px;color:#8ab;cursor:pointer;">Clear</span>
         </div>
       </div>
@@ -461,6 +461,9 @@
 
   on('btnImportFiles', () => { if(hasNative && MayaNative.pickMemoryFiles) MayaNative.pickMemoryFiles(); });
   on('btnReadDocTop', () => { if(hasNative && MayaNative.pickDocToRead) MayaNative.pickDocToRead(); });
+  on('btnSeeScrTop', () => { if(hasNative && MayaNative.seeScreenNow) MayaNative.seeScreenNow(); });
+  on('btnTransTop', () => { if(hasNative && MayaNative.translateScreenNow) MayaNative.translateScreenNow(); });
+  on('btnAutoTop', () => { const g=prompt('Maya Autopilot ko kya task dein? (e.g. YouTube par naat chalao)'); if(g&&g.trim()&&hasNative&&MayaNative.runAutopilot) MayaNative.runAutopilot(g.trim()); });
   on('agBrief', () => { if(hasNative) MayaNative.sendTypedText('web_search use karke aaj ki Pakistan aur World ki 3 taza khabrein, aaj ka weather, aur mere pending tasks ki Daily Briefing do.'); });
   on('qaHome', () => { if(hasNative) MayaNative.runQuickAction('GO_HOME', ''); });
   on('qaPhone', () => { if(hasNative && MayaNative.openDialer) MayaNative.openDialer(); });

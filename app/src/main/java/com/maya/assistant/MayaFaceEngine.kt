@@ -109,7 +109,7 @@ class MayaFaceEngine(
 
     fun startEnrollment() {
         enrollSamples.clear()
-        enrollRemaining = 3
+        enrollRemaining = 5
     }
 
     private fun analyzeFrame(proxy: ImageProxy, frameGen: Int) {
@@ -250,19 +250,44 @@ class MayaFaceEngine(
         val crop = Bitmap.createBitmap(bmp, x, y, w, h)
         val grid = Bitmap.createScaledBitmap(crop, 16, 16, true)
         crop.recycle()
-        val vec = FloatArray(256)
-        var sum = 0f
+        val vec = FloatArray(270)
+        val raw = FloatArray(256)
         for (i in 0 until 256) {
             val px = grid.getPixel(i % 16, i / 16)
-            val gray = 0.299f * Color.red(px) + 0.587f * Color.green(px) + 0.114f * Color.blue(px)
-            vec[i] = gray; sum += gray
+            raw[i] = 0.299f * Color.red(px) + 0.587f * Color.green(px) + 0.114f * Color.blue(px)
         }
         grid.recycle()
-        val mean = sum / 256f
+        // 4x4 local-block contrast normalization (lighting invariant)
+        for (by in 0 until 4) for (bx in 0 until 4) {
+            var m = 0f
+            for (dy in 0 until 4) for (dx in 0 until 4) m += raw[(by * 4 + dy) * 16 + (bx * 4 + dx)]
+            m /= 16f
+            var v = 0f
+            for (dy in 0 until 4) for (dx in 0 until 4) { val d = raw[(by * 4 + dy) * 16 + (bx * 4 + dx)] - m; v += d * d }
+            val sd = sqrt(v / 16f).coerceAtLeast(6f)
+            for (dy in 0 until 4) for (dx in 0 until 4) {
+                val idx = (by * 4 + dy) * 16 + (bx * 4 + dx)
+                vec[idx] = (raw[idx] - m) / sd
+            }
+        }
+        // Geometric facial landmark ratios
+        val le = face.getLandmark(FaceLandmark.LEFT_EYE)?.position
+        val re = face.getLandmark(FaceLandmark.RIGHT_EYE)?.position
+        val nb = face.getLandmark(FaceLandmark.NOSE_BASE)?.position
+        val ml = face.getLandmark(FaceLandmark.MOUTH_LEFT)?.position
+        val mr = face.getLandmark(FaceLandmark.MOUTH_RIGHT)?.position
+        val lc = face.getLandmark(FaceLandmark.LEFT_CHEEK)?.position
+        val rc = face.getLandmark(FaceLandmark.RIGHT_CHEEK)?.position
+        if (le != null && re != null) {
+            val ed = sqrt((le.x - re.x) * (le.x - re.x) + (le.y - re.y) * (le.y - re.y)).coerceAtLeast(10f)
+            fun d(a: PointF?, b: PointF?): Float = if (a == null || b == null) 0f else sqrt((a.x - b.x) * (a.x - b.x) + (a.y - b.y) * (a.y - b.y)) / ed
+            val lm = floatArrayOf(d(le,nb), d(re,nb), d(ml,mr), d(nb,ml), d(nb,mr), d(le,ml), d(re,mr), d(lc,rc), d(lc,nb), d(rc,nb), d(le,lc), d(re,rc), (nb?.y?.minus((le.y+re.y)/2f) ?: 0f)/ed, (ml?.y?.minus(nb?.y ?: 0f) ?: 0f)/ed)
+            for (k in lm.indices) vec[256 + k] = lm[k] * 1.4f
+        }
         var norm = 0f
-        for (i in 0 until 256) { vec[i] -= mean; norm += vec[i] * vec[i] }
+        for (f in vec) norm += f * f
         val denom = sqrt(norm).coerceAtLeast(1e-5f)
-        for (i in 0 until 256) vec[i] /= denom
+        for (i in vec.indices) vec[i] /= denom
         return vec
     }
 
@@ -285,10 +310,10 @@ class MayaFaceEngine(
             for (i in 0 until outer.length()) {
                 val inner = outer.getJSONArray(i)
                 var dot = 0f
-                for (j in 0 until minOf(256, inner.length())) dot += vec[j] * inner.getDouble(j).toFloat()
+                for (j in 0 until minOf(vec.size, inner.length())) dot += vec[j] * inner.getDouble(j).toFloat()
                 if (dot > best) best = dot
             }
-            if (best >= 0.78f) "OWNER_USAMA" else "UNKNOWN_FACE"
+            if (best >= 0.74f) "OWNER_USAMA" else "UNKNOWN_FACE"
         } catch (_: Throwable) { "FACE_UNENROLLED" }
     }
 }

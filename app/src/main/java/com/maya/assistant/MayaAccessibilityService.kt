@@ -3,13 +3,18 @@ package com.maya.assistant
 import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.GestureDescription
 import android.content.Intent
+import android.graphics.Bitmap
 import android.graphics.Path
+import android.graphics.Rect
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.util.Base64
+import android.view.Display
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
+import java.io.ByteArrayOutputStream
 
 class MayaAccessibilityService : AccessibilityService() {
     companion object {
@@ -36,6 +41,38 @@ class MayaAccessibilityService : AccessibilityService() {
     fun doGlobal(action: Int): Boolean = performGlobalAction(action)
     fun lockNow(): Boolean = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) performGlobalAction(GLOBAL_ACTION_LOCK_SCREEN) else false
     fun shotNow(): Boolean = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) performGlobalAction(GLOBAL_ACTION_TAKE_SCREENSHOT) else false
+
+    fun tapAt(x: Float, y: Float): Boolean {
+        val path = Path().apply { moveTo(x, y); lineTo(x + 1f, y + 1f) }
+        return dispatchGesture(GestureDescription.Builder().addStroke(GestureDescription.StrokeDescription(path, 0, 70)).build(), null, null)
+    }
+
+    fun captureScreenBitmap(cb: (String?) -> Unit) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) { cb(null); return }
+        try {
+            takeScreenshot(Display.DEFAULT_DISPLAY, mainExecutor, object : TakeScreenshotCallback {
+                override fun onSuccess(res: ScreenshotResult) {
+                    Thread {
+                        try {
+                            val hwBuf = res.hardwareBuffer
+                            val hwBmp = Bitmap.wrapHardwareBuffer(hwBuf, res.colorSpace)
+                            val swBmp = hwBmp?.copy(Bitmap.Config.ARGB_8888, false)
+                            hwBmp?.recycle(); hwBuf.close()
+                            if (swBmp == null) { cb(null); return@Thread }
+                            val r = minOf(720f / swBmp.width, 1f)
+                            val sc = Bitmap.createScaledBitmap(swBmp, (swBmp.width * r).toInt().coerceAtLeast(1), (swBmp.height * r).toInt().coerceAtLeast(1), true)
+                            if (sc != swBmp) swBmp.recycle()
+                            val out = ByteArrayOutputStream()
+                            sc.compress(Bitmap.CompressFormat.JPEG, 76, out)
+                            sc.recycle()
+                            cb(Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP))
+                        } catch (_: Throwable) { cb(null) }
+                    }.start()
+                }
+                override fun onFailure(errorCode: Int) { cb(null) }
+            })
+        } catch (_: Throwable) { cb(null) }
+    }
 
     fun closeApp() {
         val h = Handler(Looper.getMainLooper())
@@ -70,6 +107,8 @@ class MayaAccessibilityService : AccessibilityService() {
                     if (cur.isClickable) { cur.performAction(AccessibilityNodeInfo.ACTION_CLICK); return true }
                     cur = cur.parent
                 }
+                val r = Rect(); n.getBoundsInScreen(r)
+                if (!r.isEmpty) return tapAt(r.centerX().toFloat(), r.centerY().toFloat())
             }
             for (i in 0 until n.childCount) { if (findAndClick(n.getChild(i))) return true }
             return false
@@ -86,6 +125,7 @@ class MayaAccessibilityService : AccessibilityService() {
             return null
         }
         val box = root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT) ?: findEdit(root) ?: return false
+        box.performAction(AccessibilityNodeInfo.ACTION_CLICK)
         val args = Bundle().apply { putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, txt) }
         return box.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)
     }
@@ -101,5 +141,30 @@ class MayaAccessibilityService : AccessibilityService() {
         }
         walk(root)
         return sb.toString().ifBlank { "Screen par koi readable text nahi mila." }
+    }
+
+    fun dumpUiTree(): String {
+        val root = rootInActiveWindow ?: return "NO_ACTIVE_WINDOW"
+        val sb = StringBuilder("PKG:${root.packageName ?: "?"}\n")
+        var count = 0
+        fun walk(n: AccessibilityNodeInfo?) {
+            if (n == null || count >= 45 || !n.isVisibleToUser) return
+            val t = n.text?.toString()?.replace("\n", " ")?.trim()?.take(45) ?: ""
+            val d = n.contentDescription?.toString()?.replace("\n", " ")?.trim()?.take(35) ?: ""
+            val label = t.ifBlank { d }
+            val clickable = n.isClickable
+            val editable = n.isEditable || (n.className?.toString()?.contains("EditText") == true)
+            if (editable || clickable || label.isNotEmpty()) {
+                val r = Rect(); n.getBoundsInScreen(r)
+                if (!r.isEmpty) {
+                    val kind = when { editable -> "EDIT"; clickable -> "BTN"; else -> "TXT" }
+                    sb.append("[$count] $kind \"$label\" @(${r.centerX()},${r.centerY()})\n")
+                    count++
+                }
+            }
+            for (i in 0 until n.childCount) walk(n.getChild(i))
+        }
+        walk(root)
+        return sb.toString()
     }
 }

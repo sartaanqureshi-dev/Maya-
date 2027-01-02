@@ -5,8 +5,7 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.graphics.*
 import android.graphics.drawable.GradientDrawable
-import android.os.Build
-import android.os.IBinder
+import android.os.*
 import android.provider.Settings
 import android.view.*
 import android.widget.TextView
@@ -15,10 +14,14 @@ import androidx.core.app.NotificationCompat
 class MayaVoiceService : Service() {
     companion object {
         var onBubbleTap: (() -> Unit)? = null
+        var onBubbleDoubleTap: (() -> Unit)? = null
         var instance: MayaVoiceService? = null
     }
     private var wm: WindowManager? = null
     private var bubbleView: TextView? = null
+    private val tapHandler = Handler(Looper.getMainLooper())
+    private var lastTapMs = 0L
+    private var singleTapRunnable: Runnable? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -44,7 +47,7 @@ class MayaVoiceService : Service() {
         )
         val notif = NotificationCompat.Builder(this, chId)
             .setContentTitle("MAYA AI Live")
-            .setContentText("Background live voice active (Tap to open)")
+            .setContentText("Tap: Mute • Double-Tap: See Screen • Hold: Open")
             .setSmallIcon(R.drawable.ic_maya)
             .setContentIntent(pi)
             .setOngoing(true)
@@ -59,14 +62,15 @@ class MayaVoiceService : Service() {
         return START_STICKY
     }
 
-    fun updateBubbleState(muted: Boolean, speaking: Boolean) {
+    fun updateBubbleState(muted: Boolean, speaking: Boolean, customText: String? = null) {
         bubbleView?.post {
             val stroke = when {
+                customText != null -> "#00E676"
                 muted -> "#FF3B5C"
                 speaking -> "#9D4EDD"
                 else -> "#00EAFF"
             }
-            bubbleView?.text = if (muted) "MUTE" else "MAYA"
+            bubbleView?.text = customText ?: if (muted) "MUTE" else "MAYA"
             bubbleView?.setTextColor(Color.parseColor(stroke))
             (bubbleView?.background as? GradientDrawable)?.setStroke(5, Color.parseColor(stroke))
         }
@@ -97,7 +101,22 @@ class MayaVoiceService : Service() {
                 when (ev.action) {
                     MotionEvent.ACTION_DOWN -> { ix = params.x; iy = params.y; tx = ev.rawX; ty = ev.rawY; true }
                     MotionEvent.ACTION_MOVE -> { params.x = ix + (ev.rawX - tx).toInt(); params.y = iy + (ev.rawY - ty).toInt(); try { wm?.updateViewLayout(tv, params) } catch (_: Exception) {}; true }
-                    MotionEvent.ACTION_UP -> { if (Math.abs(ev.rawX - tx) < 12 && Math.abs(ev.rawY - ty) < 12) onBubbleTap?.invoke(); true }
+                    MotionEvent.ACTION_UP -> {
+                        if (Math.abs(ev.rawX - tx) < 12 && Math.abs(ev.rawY - ty) < 12) {
+                            val now = System.currentTimeMillis()
+                            if (now - lastTapMs < 320L) {
+                                singleTapRunnable?.let { tapHandler.removeCallbacks(it) }
+                                lastTapMs = 0L
+                                onBubbleDoubleTap?.invoke()
+                            } else {
+                                lastTapMs = now
+                                val r = Runnable { onBubbleTap?.invoke() }
+                                singleTapRunnable = r
+                                tapHandler.postDelayed(r, 330L)
+                            }
+                        }
+                        true
+                    }
                     else -> false
                 }
             }
