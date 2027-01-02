@@ -67,6 +67,8 @@ class MainActivity : AppCompatActivity() {
     private var lastNotifPulseMs = 0L
     private var awayMinutesAtOpen = 0L
     private var pendingRoutine = ""
+    private var turnCounter = 0
+    private var lastExtractMs = 0L
     @Volatile private var watchScreenOn = false
     private val watchHandler = Handler(Looper.getMainLooper())
 
@@ -193,7 +195,7 @@ class MainActivity : AppCompatActivity() {
                 lastNotifPulseMs = now
                 if (liveClient?.isRunning() == true) {
                     runOnUiThread { webView.evaluateJavascript("window.onAwarenessState(${JSONObject.quote("Notif: $entry")})", null) }
-                    Thread { liveClient?.sendText("[AWARENESS_DEVICE_EVENT: Nayi notification aayi: $entry. Usama ko chhote jumle me inform karo.]") }.start()
+                    Thread { liveClient?.sendText("[AWARENESS_DEVICE_EVENT: Nayi notification aayi: $entry. Usama ko inform karo aur poochho ke kya reply bhej doon (reply_notification tool use kar sakti ho).]") }.start()
                 } else if (entry.lowercase().contains("whatsapp") || entry.lowercase().contains("call")) {
                     MayaVoiceService.instance?.updateBubbleState(mutedFlag, false, "MSG")
                     Handler(Looper.getMainLooper()).postDelayed({ MayaVoiceService.instance?.updateBubbleState(mutedFlag, false) }, 4500L)
@@ -214,6 +216,15 @@ class MainActivity : AppCompatActivity() {
         MayaVoiceService.onBubbleDoubleTap = {
             MayaVoiceService.instance?.updateBubbleState(mutedFlag, true, "EYE")
             Thread { MayaBridge().seeScreenNow() }.start()
+        }
+        MayaVoiceService.onShakeWake = {
+            try { ToneGenerator(AudioManager.STREAM_MUSIC, 80).startTone(ToneGenerator.TONE_PROP_BEEP, 110) } catch (_: Throwable) {}
+            if (wakeWordFlag && liveClient?.isRunning() != true) runOnUiThread { triggerWakeLive("") }
+            else {
+                mutedFlag = false; liveClient?.muted = false
+                MayaVoiceService.instance?.updateBubbleState(false, false)
+                runOnUiThread { webView.evaluateJavascript("window.setHoloStatus('Listening','listening')", null) }
+            }
         }
         MayaVoiceService.onBubbleTap = {
             if (wakeWordFlag && liveClient?.isRunning() != true) runOnUiThread { triggerWakeLive("") }
@@ -347,6 +358,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onPause() {
+        if (turnCounter >= 3) { turnCounter = 0; Thread { autoExtractMemories() }.start() }
         db.setMeta("last_active_ts", System.currentTimeMillis().toString())
         faceEngine?.stop()
         super.onPause()
@@ -660,6 +672,59 @@ class MainActivity : AppCompatActivity() {
             return "Steps completed: ${history.lastOrNull() ?: "done"}"
         }
 
+        @JavascriptInterface fun setShakeWake(on: Boolean) {
+            MayaVoiceService.shakeEnabled = on
+            MayaVoiceService.instance?.refreshShakeSensor()
+        }
+
+        @JavascriptInterface fun requestAiImage(title: String, prompt: String) {
+            Thread {
+                val url = generateAiPhoto(title, prompt)
+                if (url.isBlank()) generateVisualDiagram(title, prompt)
+            }.start()
+        }
+
+        private fun generateAiPhoto(title: String, prompt: String): String {
+            try {
+                val q = Uri.encode(prompt.trim().ifBlank { title })
+                val conn = (URL("https://image.pollinations.ai/prompt/$q?width=768&height=768&nologo=true").openConnection() as HttpURLConnection).apply {
+                    instanceFollowRedirects = true; setRequestProperty("User-Agent", "Mozilla/5.0"); connectTimeout = 15000; readTimeout = 25000
+                }
+                val code = conn.responseCode
+                val ct = conn.contentType ?: ""
+                if (code in 200..299 && ct.startsWith("image/")) {
+                    val bytes = conn.inputStream.use { it.readBytes() }
+                    if (bytes.size > 2000) {
+                        val b64 = "data:$ct;base64," + Base64.encodeToString(bytes, Base64.NO_WRAP)
+                        runOnUiThread { webView.evaluateJavascript("window.onAiImageReady(${JSONObject.quote(title)},${JSONObject.quote(b64)})", null) }
+                        return b64
+                    }
+                }
+            } catch (_: Throwable) {}
+            return ""
+        }
+
+        private fun autoExtractMemories() {
+            val now = System.currentTimeMillis()
+            if (now - lastExtractMs < 60000L) return
+            val gKey = sec.getSecret("gemini_key"); if (gKey.isBlank()) return
+            lastExtractMs = now
+            try {
+                val arr = db.getRecentMessagesJson(8)
+                val chat = (0 until arr.length()).joinToString("\n") { val o = arr.getJSONObject(it); "${o.getString("role")}: ${o.getString("text")}" }
+                if (chat.length < 25) return
+                val res = callRestSearchOrChat(gKey, "Is chat se sirf Usama ke baare me 0 se 2 zaroori personal facts ya mood/routine diary lines nikalo (agar koi nayi personal baat nahi to sirf NONE likho, har fact ek line me bina bullet ke):\n$chat", false)
+                if (!res.contains("NONE", true) && !res.startsWith("Search/Chat error")) {
+                    var added = 0
+                    for (line in res.lines()) {
+                        val clean = line.trim().removePrefix("-").removePrefix("*").trim()
+                        if (clean.length in 8..180 && db.addMemory(clean, "auto_diary")) added++
+                    }
+                    if (added > 0) runOnUiThread { webView.evaluateJavascript("window.onMayaEvent('sys','🧠 Auto-saved $added new memory')", null) }
+                }
+            } catch (_: Throwable) {}
+        }
+
         fun generateVisualDiagram(title: String, topic: String): String {
             val gKey = sec.getSecret("gemini_key"); if (gKey.isBlank()) return ""
             val prompt = """
@@ -694,11 +759,11 @@ class MainActivity : AppCompatActivity() {
                     val histArr = db.getRecentMessagesJson(8)
                     val histStr = (0 until histArr.length()).joinToString("\n") { val o = histArr.getJSONObject(it); "${o.getString("role")}: ${o.getString("text")}" }
                     val awayNote = if (awayMinutesAtOpen >= 20L) "Usama was away for $awayMinutesAtOpen minutes." else "Usama just opened the app."
-                    val sys = "You are MAYA (age ${c.optString("age","21")}), ${c.optString("userName","Usama")}'s deeply affectionate, warm, caring, emotionally expressive Pakistani female companion. Speak natural, soulful, short Roman Urdu & English—NEVER sound robotic or like an AI assistant (never say 'How can I help you' or generic 'take care' lines). Show genuine warmth, sweetness, soft teasing, playful narazgi, and heartfelt care for Usama's mood, sleep, health, and feelings. Remember personal feelings and details he shares using save_memory. ${c.optString("custom","")}. Weather=$cachedWeather, Bat=$bat%, Time=${Date()}, $awayNote\nMemories:\n$memStr\nRecent:\n$histStr\nPROACTIVE AWARENESS: Observe [AWARENESS_...] updates gently without repeating greetings. Use draw_visual for diagrams, web_search for live info. LIVE VIDEO: You receive ~1 FPS live camera video; call switch_camera('BACK') to look around or switch_camera('FRONT') to see Usama. AUTOPILOT & SCREEN: Call run_phone_task(goal) for multi-step phone tasks, see_my_screen(question) to visually see the phone screen, translate_screen(lang) to translate the screen. Tools: web_search, draw_visual, switch_camera, run_phone_task, see_my_screen, translate_screen, play_youtube, call_contact, send_whatsapp, open_map, control_device, screen_control, set_alarm, look_at_camera, save_memory, save_note, add_reminder, go_to_sleep."
+                    val sys = "You are MAYA (age ${c.optString("age","21")}), ${c.optString("userName","Usama")}'s deeply affectionate, warm, caring, emotionally expressive Pakistani female companion. Speak natural, soulful, short Roman Urdu & English—NEVER sound robotic or like an AI assistant (never say 'How can I help you' or generic 'take care' lines). Show genuine warmth, sweetness, soft teasing, playful narazgi, and heartfelt care for Usama's mood, sleep, health, and feelings. Remember personal feelings and details he shares using save_memory. ${c.optString("custom","")}. Weather=$cachedWeather, Bat=$bat%, Time=${Date()}, $awayNote\nMemories:\n$memStr\nRecent:\n$histStr\nPROACTIVE AWARENESS: Observe [AWARENESS_...] updates gently without repeating greetings. Use draw_visual for diagrams, web_search for live info. LIVE VIDEO: You receive ~1 FPS live camera video; call switch_camera('BACK') to look around or switch_camera('FRONT') to see Usama. AUTOPILOT & SCREEN: Call run_phone_task(goal) for multi-step phone tasks, see_my_screen(question) to visually see the phone screen, translate_screen(lang) to translate the screen. Tools: web_search, draw_visual, generate_image, switch_camera, run_phone_task, see_my_screen, translate_screen, reply_notification, play_youtube, call_contact, send_whatsapp, open_map, control_device, screen_control, set_alarm, look_at_camera, save_memory, save_note, add_reminder, go_to_sleep."
                     if (liveClient == null) {
                         liveClient = MayaLiveClient(this@MainActivity,
                             onStatus = { txt, mode -> MayaVoiceService.instance?.updateBubbleState(mutedFlag, mode=="speaking"); runOnUiThread { webView.evaluateJavascript("window.setHoloStatus(${JSONObject.quote(txt)},${JSONObject.quote(mode)})", null) } },
-                            onTranscript = { role, txt -> if (role=="user"||role=="maya") db.addMessage(role, txt); runOnUiThread { webView.evaluateJavascript("window.onMayaEvent(${JSONObject.quote(role)},${JSONObject.quote(txt)})", null) } },
+                            onTranscript = { role, txt -> if (role=="user"||role=="maya") { db.addMessage(role, txt); turnCounter++; if (turnCounter >= 8) { turnCounter = 0; Thread { autoExtractMemories() }.start() } } runOnUiThread { webView.evaluateJavascript("window.onMayaEvent(${JSONObject.quote(role)},${JSONObject.quote(txt)})", null) } },
                             onToolCall = { name, args ->
                                 val out = when (name) {
                                     "web_search" -> freeWebSearch(args.optString("query"))
@@ -718,6 +783,13 @@ class MainActivity : AppCompatActivity() {
                                     "run_phone_task" -> runPhoneTaskAgent(gKey, args.optString("goal"))
                                     "see_my_screen" -> { val b = captureScreenSync(); if (b != null) { liveClient?.sendImageFrame(b); "Screenshot sent! Text: ${MayaAccessibilityService.instance?.readScreen()?.take(300) ?: ""}" } else (MayaAccessibilityService.instance?.readScreen() ?: "Enable Accessibility to see screen") }
                                     "translate_screen" -> translateCurrentScreen(gKey, args.optString("targetLanguage").ifBlank { "Roman Urdu" })
+                                    "reply_notification" -> MayaNotificationService.replyToNotification(this@MainActivity, args.optString("targetName"), args.optString("message"))
+                                    "generate_image" -> {
+                                        val t = args.optString("title").ifBlank { "AI Art" }
+                                        val pr = args.optString("prompt").ifBlank { t }
+                                        Thread { val u = generateAiPhoto(t, pr); if (u.isBlank()) generateVisualDiagram(t, pr) }.start()
+                                        "Generating AI image '$t' in Visual Hub."
+                                    }
                                     "switch_camera" -> {
                                         val cam = args.optString("camera").ifBlank { "BACK" }.uppercase()
                                         if (cam == "OFF") { runOnUiThread { faceEngine?.stop() }; "Camera turned off." }
@@ -751,7 +823,7 @@ class MainActivity : AppCompatActivity() {
                     else if (rk == "NIGHT") "Raat kafi ho gayi hai. Usama ko pyar se bolo ke ab so jaye."
                     else if (awayMinutesAtOpen >= 30L) "Usama $awayMinutesAtOpen minute baad wapas aaya hai. Pyar aur thodi meethi shikayat ke sath Roman Urdu me bolo ke aap usay miss kar rahi thin."
                     else "Usama abhi aaya hai. Apne dil se usay pyar se greet karo aur uska haal ya mood pucho, bilkul natural insaan ki tarah chhote jumle me."
-                    liveClient?.start(gKey, sys, greet)
+                    liveClient?.start(gKey, sys, greet, c.optString("voiceName", "Aoede"))
                 } catch (e: Throwable) { runOnUiThread { webView.evaluateJavascript("window.onMayaEvent('sys',${JSONObject.quote("Live Err: ${e.message}")})", null) } }
             }.start()
         }

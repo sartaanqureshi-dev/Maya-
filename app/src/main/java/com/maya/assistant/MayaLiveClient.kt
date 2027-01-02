@@ -37,7 +37,7 @@ class MayaLiveClient(
     private val sessionGen = AtomicInteger(0)
     private var manualStop = false
     private var reconnectTries = 0
-    private var lastKey = ""; private var lastSys = ""; private var lastGreet = ""
+    private var lastKey = ""; private var lastSys = ""; private var lastGreet = ""; private var lastVoice = "Aoede"
     @Volatile var muted = false
     @Volatile var ownerVoiceOnly = false
     @Volatile var autoSleepIdle = false
@@ -50,7 +50,8 @@ class MayaLiveClient(
 
     fun isRunning() = running.get()
 
-    fun start(apiKey: String, sysPrompt: String, greetPrompt: String) {
+    fun start(apiKey: String, sysPrompt: String, greetPrompt: String, voiceName: String = "Aoede") {
+        lastVoice = voiceName.ifBlank { "Aoede" }
         if (running.get()) return
         manualStop = false; reconnectTries = 0
         lastKey = apiKey; lastSys = sysPrompt; lastGreet = greetPrompt
@@ -87,6 +88,8 @@ class MayaLiveClient(
                     .put(fnDecl("run_phone_task", "Autonomously operate ANY app on phone in multiple steps (e.g., open WhatsApp and send a message to someone, open YouTube and play a specific video, toggle hotspot in Settings)", "goal"))
                     .put(fnDecl("see_my_screen", "Take a live screenshot of whatever is currently on Usama's phone screen (photos, reels, errors, chats) so Maya can visually see and discuss it", "question"))
                     .put(fnDecl("translate_screen", "Capture and translate all visible text/content on the current phone screen into natural Roman Urdu or requested language", "targetLanguage"))
+                    .put(fnDecl("reply_notification", "Directly reply in background to a recent WhatsApp/SMS notification without opening the app", "targetName", "message"))
+                    .put(fnDecl("generate_image", "Generate a creative AI photo, portrait, artwork or wallpaper and display it in Visual Hub", "title", "prompt"))
                     .put(fnDecl("save_memory", "Remember a personal preference or fact about Usama", "fact"))
                     .put(fnDecl("save_note", "Save a note for Usama", "text"))
                     .put(fnDecl("add_reminder", "Add a task or timed reminder (minutesFromNow optional integer string)", "task", "minutesFromNow"))
@@ -96,7 +99,7 @@ class MayaLiveClient(
                     .put("model", "models/gemini-live-1")
                     .put("generationConfig", JSONObject()
                         .put("responseModalities", JSONArray().put("AUDIO"))
-                        .put("speechConfig", JSONObject().put("voiceConfig", JSONObject().put("prebuiltVoiceConfig", JSONObject().put("voiceName", "Aoede"))))
+                        .put("speechConfig", JSONObject().put("voiceConfig", JSONObject().put("prebuiltVoiceConfig", JSONObject().put("voiceName", lastVoice))))
                     )
                     .put("inputAudioTranscription", JSONObject())
                     .put("outputAudioTranscription", JSONObject())
