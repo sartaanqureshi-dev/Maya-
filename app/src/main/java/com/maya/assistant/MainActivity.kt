@@ -358,7 +358,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onPause() {
-        if (turnCounter >= 3) { turnCounter = 0; Thread { autoExtractMemories() }.start() }
+        if (turnCounter >= 3) { turnCounter = 0; Thread { MayaBridge().autoExtractMemories() }.start() }
         db.setMeta("last_active_ts", System.currentTimeMillis().toString())
         faceEngine?.stop()
         super.onPause()
@@ -704,7 +704,7 @@ class MainActivity : AppCompatActivity() {
             return ""
         }
 
-        private fun autoExtractMemories() {
+        fun autoExtractMemories() {
             val now = System.currentTimeMillis()
             if (now - lastExtractMs < 60000L) return
             val gKey = sec.getSecret("gemini_key"); if (gKey.isBlank()) return
