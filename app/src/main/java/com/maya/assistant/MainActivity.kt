@@ -64,6 +64,7 @@ class MainActivity : AppCompatActivity() {
     private var lastNoFaceMs = 0L
     @Volatile private var waveMuteOn = false
     private var lastAwarenessPulseMs = 0L
+    private var lastProactiveSpeakMs = 0L
     private var lastNotifPulseMs = 0L
     private var awayMinutesAtOpen = 0L
     private var pendingRoutine = ""
@@ -185,6 +186,10 @@ class MainActivity : AppCompatActivity() {
                 if (awarenessOn && liveClient?.isRunning() == true && now - lastAwarenessPulseMs > 12000L) {
                     lastAwarenessPulseMs = now
                     liveClient?.sendImageFrame(b64)
+                    if (now - lastProactiveSpeakMs > 55000L) {
+                        lastProactiveSpeakMs = now
+                        liveClient?.sendText("[AWARENESS_OBSERVE: Look closely at this live camera frame right now (Usama's expression, camera angle, smile, or what he is holding/doing). Make 1 short, sweet, playful remark about what you see NOW. NEVER say 'aa gaye' or repeat a greeting!]")
+                    }
                 }
             }
         )
@@ -273,7 +278,7 @@ class MainActivity : AppCompatActivity() {
                 "🙂 Head Nod: Confirmed"
             }
             "SMILE" -> {
-                if (awarenessOn && liveClient?.isRunning() == true) Thread { liveClient?.sendText("[GESTURE: Usama muskura raha hai 😊]") }.start()
+                val t = System.currentTimeMillis(); if (awarenessOn && liveClient?.isRunning() == true && t - lastProactiveSpeakMs > 40000L) { lastProactiveSpeakMs = t; Thread { liveClient?.sendText("[AWARENESS_SMILE: Usama abhi pyar se muskura raha hai! Chhoti si sweet/playful baat bolo.]") }.start() }
                 "😊 Smile Detected"
             }
             else -> gesture
@@ -465,6 +470,33 @@ class MainActivity : AppCompatActivity() {
 
     inner class MayaBridge {
         @JavascriptInterface fun refreshTelemetry() = pushTelemetry()
+        @JavascriptInterface fun fetchThreeThings() {
+            Thread {
+                val tds = db.getTodosJson()
+                val pending = (0 until tds.length()).count { !tds.getJSONObject(it).optBoolean("done", false) }
+                val topTask = if (pending > 0) tds.getJSONObject(0).optString("task") else "Koi pending task nahi — chill day"
+                val mem = db.getMemoriesSummary().lines().firstOrNull { it.isNotBlank() }?.removePrefix("- ")?.take(38) ?: "Apna khayal rakho"
+                val arr = JSONArray().put("• Weather: $cachedWeather").put("• Task: $topTask").put("• Note: $mem")
+                val cached = db.getMeta("three_things_cache", "")
+                val cachedTs = db.getMeta("three_things_ts", "0").toLongOrNull() ?: 0L
+                if (cached.isNotBlank() && System.currentTimeMillis() - cachedTs < 3600000L) {
+                    runOnUiThread { webView.evaluateJavascript("window.onThreeThings && window.onThreeThings($cached)", null) }
+                    return@Thread
+                }
+                runOnUiThread { webView.evaluateJavascript("window.onThreeThings && window.onThreeThings(${arr})", null) }
+                val gKey = sec.getSecret("gemini_key")
+                if (gKey.isNotBlank() && isOnline()) {
+                    val res = callRestSearchOrChat(gKey, "Create 3 very short daily bullet points (max 6 words each) for Usama today. Weather=$cachedWeather, PendingTasks=$pending ($topTask), Memory=$mem. Output ONLY 3 lines, no numbering.", false)
+                    val lines = res.lines().map { it.trim().removePrefix("-").removePrefix("*").trim() }.filter { it.length in 5..55 && !it.startsWith("Search/Chat") }.take(3)
+                    if (lines.size >= 2) {
+                        val aiArr = JSONArray(); lines.forEach { aiArr.put("• $it") }
+                        db.setMeta("three_things_cache", aiArr.toString())
+                        db.setMeta("three_things_ts", System.currentTimeMillis().toString())
+                        runOnUiThread { webView.evaluateJavascript("window.onThreeThings && window.onThreeThings($aiArr)", null) }
+                    }
+                }
+            }.start()
+        }
         @JavascriptInterface fun hasGeminiKey(): Boolean = sec.hasSecret("gemini_key")
         @JavascriptInterface fun saveGeminiKey(k: String) { sec.saveSecret("gemini_key", k.trim()) }
         @JavascriptInterface fun saveBackupKey(k: String) { sec.saveSecret("gemini_key_2", k.trim()) }

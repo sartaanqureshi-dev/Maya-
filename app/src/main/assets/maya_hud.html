@@ -156,7 +156,7 @@
         <div style="min-width:0;">
           <div style="font-size:8px;color:var(--cyan);font-weight:800;">YOUR WORLD • <span id="wTemp">--°C</span></div>
           <div style="font-size:9px;color:#fff;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;" id="worldLine">Daily Briefing & Bat --%</div>
-          <div style="font-size:7.5px;color:#8ab;" id="hDate">--</div>
+          <div style="font-size:7.5px;color:#8ab;" id="hDate">--</div><div id="worldThree" style="font-size:7.5px;color:#bfe6ff;margin-top:2px;line-height:1.25;"></div>
         </div>
       </div>
       <div class="gbox qa-strip">
@@ -318,9 +318,12 @@
     if ($('awareBadge')) $('awareBadge').innerText = (awarenessOn ? '👁 ' : '⏸ ') + txt;
   };
 
+  window.onThreeThings = function(arr) {
+    try { const list = typeof arr === 'string' ? JSON.parse(arr) : arr; if($('worldThree')) $('worldThree').innerHTML = list.map(x=>`<div>${esc(x)}</div>`).join(''); } catch(e) {}
+  };
   window.onGestureDetected = function(g, label) {
     if ($('gestFeed')) $('gestFeed').innerText = label;
-    addLog('sys', label);
+    if (g !== 'SMILE' && g !== 'HEAD_NOD') addLog('sys', label);
   };
 
   window.onTelemetryUpdate = function(j) {
@@ -354,7 +357,20 @@
     window._lastAiImg = ''; if($('btnUseImgAv')) $('btnUseImgAv').style.display = 'none';
     currentVisTitle = title; currentSvg = svg;
     if ($('vhTitle')) $('vhTitle').innerText = title;
-    if ($('vhSvgBox')) $('vhSvgBox').innerHTML = svg;
+    if ($('vhSvgBox')) {
+      $('vhSvgBox').innerHTML = svg;
+      try {
+        const els = $('vhSvgBox').querySelectorAll('path,line,circle,rect,polyline,polygon');
+        els.forEach((el, idx) => {
+          if (el.getTotalLength) {
+            const len = el.getTotalLength();
+            el.style.strokeDasharray = len; el.style.strokeDashoffset = len;
+            el.style.transition = `stroke-dashoffset 1.1s ease-out ${(idx*0.07).toFixed(2)}s`;
+          }
+        });
+        requestAnimationFrame(() => els.forEach(el => { if (el.getTotalLength) el.style.strokeDashoffset = '0'; }));
+      } catch(e) {}
+    }
     if ($('vhCanvasWrap')) $('vhCanvasWrap').style.display = 'block';
     if ($('vhStatus')) $('vhStatus').innerText = 'Rendered ✓';
     refreshVisualLib();
@@ -557,7 +573,7 @@
     draw();
   }
   startHolo();
-  if (hasNative) { try { const h=JSON.parse(MayaNative.getRecentHistoryJson()); $('chatLog').innerHTML=''; h.forEach(m=>addLog(m.role,m.text)); } catch(e){} MayaNative.refreshTelemetry(); }
+  if (hasNative) { try { const h=JSON.parse(MayaNative.getRecentHistoryJson()); $('chatLog').innerHTML=''; h.forEach(m=>addLog(m.role,m.text)); } catch(e){} MayaNative.refreshTelemetry(); if(MayaNative.fetchThreeThings) MayaNative.fetchThreeThings(); }
   refreshDbViews();
   refreshVisualLib();
   setTimeout(window.tryAutoLive, 1100);
